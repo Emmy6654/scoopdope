@@ -21,6 +21,7 @@ import { SupportTicketAttachment } from './support-tickets/support-ticket-attach
 import { Question } from './qa/question.entity';
 import { Answer } from './qa/answer.entity';
 import { QuestionUpvote } from './qa/question-upvote.entity';
+import { Job } from './jobs/job.entity';
 
 // ── Modules ─────────────────────────────────────────────────────────────────────
 
@@ -56,6 +57,7 @@ import { BatchModule } from './batch/batch.module';
 import { ImportExportModule } from './import-export/import-export.module';
 import { ScormModule } from './import-export/scorm/scorm.module';
 import { CollaborationModule } from './collaboration/collaboration.module';
+import { JobsModule } from './jobs/jobs.module';
 import { AuthLoggerMiddleware } from './auth/auth-logger.middleware';
 import { CsrfMiddleware } from './common/middleware/csrf.middleware';
 import { EtagMiddleware } from './common/middleware/etag.middleware';
@@ -129,6 +131,7 @@ export class GracefulShutdownService implements OnApplicationShutdown {
           Question,
           Answer,
           QuestionUpvote,
+          Job,
         ],
         synchronize: configService.get('environment') !== 'production',
         logging: configService.get('environment') !== 'production',
