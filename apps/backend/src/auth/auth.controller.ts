@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Redirect, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Ip, Param, Post, Put, Query, Redirect, Req, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiBearerAuth, ApiProperty } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
@@ -96,6 +96,29 @@ class ResetPasswordDto {
 class RefreshDto {
   @ApiProperty({ example: 'refresh-token-here' })
   @IsString() refresh_token: string;
+}
+
+class UnlockAccountDto {
+  @ApiProperty({ example: 'unlock-token-here' })
+  @IsString() token: string;
+
+  @ApiProperty({
+    example: 'captcha-response-token',
+    description: 'hCaptcha or Cloudflare Turnstile response token',
+    required: false,
+  })
+  @IsString()
+  @IsOptional()
+  captchaToken?: string;
+
+  @ApiProperty({
+    example: 'device-fingerprint-hash',
+    description: 'Device fingerprint used as an alternative to CAPTCHA',
+    required: false,
+  })
+  @IsString()
+  @IsOptional()
+  deviceFingerprint?: string;
 }
 
 class PublicKeyDto {
@@ -273,11 +296,32 @@ export class AuthController {
       },
     },
   })
-  @ApiResponse({ status: 401, description: 'Invalid credentials or invalid/replayed MFA code' })
-  @ApiResponse({ status: 429, description: 'Too many requests — rate limit exceeded' })
+  @ApiResponse({ status: 401, description: 'Invalid credentials' })
+  @ApiResponse({ status: 423, description: 'Account locked — too many failed attempts' })
+  @ApiResponse({
+    status: 429,
+    description:
+      'Too many requests — rate limit exceeded, or the client IP is blocked for 15 minutes after 100 failed attempts across accounts',
+  })
   @ApiResponse({ status: 500, description: 'Internal server error' })
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto.email, dto.password, dto.mfa_token);
+  login(@Body() dto: LoginDto, @Ip() ip: string) {
+    return this.authService.login(dto.email, dto.password, dto.mfa_token, ip);
+  }
+
+  @Post('unlock-account')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @RateLimit({ limit: 5, windowMs: 60000 })
+  @ApiOperation({
+    summary: 'Unlock a locked account using a one-time email token',
+    description:
+      'Consumes the one-time unlock token sent by email when the account was locked. Requires either a valid CAPTCHA response or a device fingerprint to prevent automated unlocking.',
+  })
+  @ApiBody({ type: UnlockAccountDto })
+  @ApiResponse({ status: 200, description: 'Account unlocked successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid or expired token, or missing CAPTCHA / device fingerprint' })
+  @ApiResponse({ status: 429, description: 'Too many requests — rate limit exceeded' })
+  unlockAccount(@Body() dto: UnlockAccountDto) {
+    return this.authService.unlockAccount(dto.token, dto.captchaToken, dto.deviceFingerprint);
   }
 
   @Post('mfa/enroll')

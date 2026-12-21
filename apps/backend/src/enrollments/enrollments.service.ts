@@ -18,6 +18,8 @@ import { PrerequisitesService } from '../courses/prerequisites.service';
 import { MetricsService } from '../metrics/metrics.service';
 import { EnrollmentConfirmedEvent } from './events/enrollment-confirmed.event';
 import { ReferralsService } from '../referrals/referrals.service';
+import { LessonCompletion } from '../lesson-tracking/entities/lesson-completion.entity';
+import { Lesson } from '../lessons/entities/lesson.entity';
 
 /** TTL for cached enrollment counts, in milliseconds. */
 const ENROLLMENT_COUNT_TTL_MS = 60_000;
@@ -74,6 +76,115 @@ export class EnrollmentsService {
     private readonly referralsService: ReferralsService,
     private readonly dataSource: DataSource,
   ) {}
+
+  /**
+   * Recompute and persist `progress_pct` for an enrollment.
+   *
+   * Must be called inside the same transaction as the lesson completion change
+   * so the cached percentage never drifts from the completion rows.
+   */
+  async recomputeProgressPct(
+    enrollmentId: string,
+    manager?: EntityManager,
+  ): Promise<number> {
+    const runner = manager ?? this.dataSource.manager;
+
+    const enrollment = await runner.findOne(Enrollment, {
+      where: { id: enrollmentId },
+      select: ['id', 'courseId', 'userId'],
+    });
+    if (!enrollment) {
+      throw new NotFoundException(`Enrollment ${enrollmentId} not found`);
+    }
+
+    const totalLessons = await runner
+      .createQueryBuilder(Lesson, 'lesson')
+      .where('lesson.courseId = :courseId', { courseId: enrollment.courseId })
+      .getCount();
+
+    const completedLessons = await runner
+      .createQueryBuilder(LessonCompletion, 'completion')
+      .where('completion.enrollmentId = :enrollmentId', { enrollmentId })
+      .getCount();
+
+    const progressPct =
+      totalLessons > 0
+        ? Math.min(100, Math.round((completedLessons / totalLessons) * 100))
+        : 0;
+
+    await runner.update(Enrollment, { id: enrollmentId }, { progressPct });
+
+    return progressPct;
+  }
+
+  /**
+   * Mark a lesson complete for a learner and update the cached progress
+   * percentage in the same transaction.
+   */
+  async markLessonComplete(
+    userId: string,
+    courseId: string,
+    lessonId: string,
+  ): Promise<number> {
+    return this.dataSource.transaction(async (manager) => {
+      const enrollment = await manager.findOne(Enrollment, {
+        where: { userId, courseId },
+      });
+      if (!enrollment) throw new NotFoundException('Enrollment not found');
+
+      const existing = await manager.findOne(LessonCompletion, {
+        where: { enrollmentId: enrollment.id, lessonId },
+      });
+      if (!existing) {
+        await manager.save(
+          manager.create(LessonCompletion, {
+            enrollmentId: enrollment.id,
+            lessonId,
+          }),
+        );
+      }
+
+      return this.recomputeProgressPct(enrollment.id, manager);
+    });
+  }
+
+  /**
+   * Mark a lesson incomplete for a learner and update the cached progress
+   * percentage in the same transaction.
+   */
+  async markLessonIncomplete(
+    userId: string,
+    courseId: string,
+    lessonId: string,
+  ): Promise<number> {
+    return this.dataSource.transaction(async (manager) => {
+      const enrollment = await manager.findOne(Enrollment, {
+        where: { userId, courseId },
+      });
+      if (!enrollment) throw new NotFoundException('Enrollment not found');
+
+      await manager.delete(LessonCompletion, {
+        enrollmentId: enrollment.id,
+        lessonId,
+      });
+
+      return this.recomputeProgressPct(enrollment.id, manager);
+    });
+  }
+
+  /**
+   * Read the cached progress percentage for a learner's enrollment.
+   *
+   * Reads `enrollments.progress_pct` directly — no join or COUNT query.
+   */
+  async getProgress(userId: string, courseId: string): Promise<number> {
+    const enrollment = await this.enrollmentRepository.findOne({
+      where: { userId, courseId },
+      select: ['id', 'progressPct'],
+    });
+    if (!enrollment) throw new NotFoundException('Enrollment not found');
+    return enrollment.progressPct ?? 0;
+  }
 
   /**
    * Record a Stripe webhook event as processed.
@@ -159,6 +270,7 @@ export class EnrollmentsService {
         courseId,
         enrolledVersionNumber: course.version ?? null,
         transactionHash: null,
+        progressPct: 0,
       }),
     );
 
@@ -493,6 +605,7 @@ export class EnrollmentsService {
 
     if (!enrollment.completedAt) {
       enrollment.completedAt = new Date();
+      enrollment.progressPct = 100;
       await this.enrollmentRepository.save(enrollment);
     }
 
