@@ -7,6 +7,7 @@ import { TranscribeService } from './transcribe.service';
 import { ProgressService } from '../progress/progress.service';
 import { Interval } from '@nestjs/schedule';
 import { Course } from './course.entity';
+import { CdnService } from '../cdn/cdn.service';
 
 @Injectable()
 export class LessonsService {
@@ -16,7 +17,8 @@ export class LessonsService {
     @InjectRepository(Lesson) private repo: Repository<Lesson>,
     @InjectRepository(Course) private courseRepo: Repository<Course>,
     private readonly searchService: SearchService,
-    private readonly transcribeService: TranscribeService
+    private readonly transcribeService: TranscribeService,
+    private readonly cdnService: CdnService
   ) {}
 
   findByModule(moduleId: string) {
@@ -43,6 +45,8 @@ export class LessonsService {
     if (!lesson) throw new NotFoundException('Lesson not found');
 
     const oldVideoUrl = lesson.videoUrl;
+    const oldTranscript = lesson.transcript;
+    const oldAttachmentUrl = lesson.attachmentUrl;
     const updated = await this.repo.save({ ...lesson, ...data });
     await this.indexLesson(updated);
 
@@ -50,7 +54,36 @@ export class LessonsService {
       this.triggerTranscription(updated);
     }
 
+    // Invalidate CDN cache for any content URL that changed. Purge failures
+    // must never roll back the content update.
+    const staleUrls: string[] = [];
+    if (oldVideoUrl && updated.videoUrl !== oldVideoUrl) {
+      staleUrls.push(oldVideoUrl);
+    }
+    if (oldTranscript && updated.transcript !== oldTranscript) {
+      staleUrls.push(oldTranscript);
+    }
+    if (oldAttachmentUrl && updated.attachmentUrl !== oldAttachmentUrl) {
+      staleUrls.push(oldAttachmentUrl);
+    }
+
+    for (const url of staleUrls) {
+      await this.purgeCdnUrl(url, updated.id);
+    }
+
     return updated;
+  }
+
+  private async purgeCdnUrl(url: string, lessonId: string) {
+    try {
+      await this.cdnService.purge(url);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Failed to purge CDN cache for lesson ${lessonId} (${url}): ${message}`,
+      );
+      this.cdnService.emitPurgeFailed?.({ url, lessonId, reason: message });
+    }
   }
 
   /**
@@ -113,11 +146,15 @@ export class LessonsService {
         if (result && typeof result !== 'string') {
           // COMPLETED
           const srt = this.transcribeService.convertToSrt(result);
+          const oldTranscript = lesson.transcript;
           await this.repo.update(lesson.id, {
             transcript: result,
             transcriptSrt: srt,
           });
           this.logger.log(`Transcription completed for lesson ${lesson.id}`);
+          if (oldTranscript && oldTranscript !== result) {
+            await this.purgeCdnUrl(oldTranscript, lesson.id);
+          }
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

@@ -226,5 +226,17 @@ export default () => {
   survey: {
     pseudonymizationSecret: optionalEnv('SURVEY_PSEUDONYMIZATION_SECRET'),
   },
+
+  jobs: {
+    queueName: process.env.JOBS_QUEUE_NAME || 'scoopdope-jobs',
+    maxRetries: parseInt(process.env.JOBS_MAX_RETRIES || '3', 10),
+    backoffMs: parseInt(process.env.JOBS_BACKOFF_MS || '5000', 10),
+  },
+
+  cdn: {
+    provider: (process.env.CDN_PROVIDER || 'cloudfront').toLowerCase(),
+    zoneId: optionalEnv('CDN_ZONE_ID'),
+    distributionId: optionalEnv('CDN_DISTRIBUTION_ID'),
+  },
   };
 };
