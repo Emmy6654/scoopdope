@@ -184,6 +184,34 @@ export class LessonsService {
   }
 
   /**
+   * Mark a lesson complete for a user and recompute the cached enrollment
+   * progress percentage in the same transaction as the completion record.
+   */
+  async markComplete(userId: string, lessonId: string) {
+    const lesson = await this.findOne(lessonId);
+    if (!lesson) throw new NotFoundException('Lesson not found');
+
+    const courseId = await this.resolveCourseId(lesson.moduleId);
+    if (!courseId) throw new NotFoundException('Course not found for lesson');
+
+    return this.progressService.setLessonCompletion(userId, courseId, lessonId, true);
+  }
+
+  /**
+   * Mark a lesson incomplete for a user and recompute the cached enrollment
+   * progress percentage in the same transaction as the completion record.
+   */
+  async markIncomplete(userId: string, lessonId: string) {
+    const lesson = await this.findOne(lessonId);
+    if (!lesson) throw new NotFoundException('Lesson not found');
+
+    const courseId = await this.resolveCourseId(lesson.moduleId);
+    if (!courseId) throw new NotFoundException('Course not found for lesson');
+
+    return this.progressService.setLessonCompletion(userId, courseId, lessonId, false);
+  }
+
+  /**
    * Reorder lessons within a module.
    * Accepts an array of lesson IDs in the desired order.
    * The order values are reassigned sequentially starting from 0.
