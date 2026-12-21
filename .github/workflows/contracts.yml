@@ -161,8 +161,40 @@ jobs:
           name: wasm-contracts
           path: contracts
 
-      - name: Validate contract ABIs against backend client
+      - name: Validate contract ABIs against WASM exports
         run: node scripts/validate-abis.js
+
+  verify-husky-hooks:
+    name: Contracts - Verify Husky Hooks Installed
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Husky hooks
+        run: npx husky install
+
+      - name: Assert pre-push hook is installed and executable
+        run: |
+          if [ ! -f .husky/pre-push ]; then
+            echo "::error::.husky/pre-push is missing from the checkout"
+            exit 1
+          fi
+          if [ ! -x .husky/pre-push ]; then
+            echo "::error::.husky/pre-push is not executable"
+            exit 1
+          fi
+          echo "Husky pre-push hook is installed and executable."
 
   stellar-testnet-integration:
     name: Stellar - Testnet Integration

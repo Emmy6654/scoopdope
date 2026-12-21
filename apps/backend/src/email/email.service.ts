@@ -148,6 +148,52 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     await this.enqueue(data.userEmail, template.subject, template.html);
   }
 
+  async sendInstructorApplicationSlaReminder(
+    adminEmail: string,
+    applicationSummary: {
+      applicationId: string;
+      applicantName: string;
+      applicantEmail: string;
+      ageDays: number;
+      submittedAt: Date;
+    },
+    locale = 'en',
+  ): Promise<void> {
+    const template = emailTemplates.instructorApplicationSlaReminder({
+      applicationId: applicationSummary.applicationId,
+      applicantName: applicationSummary.applicantName,
+      applicantEmail: applicationSummary.applicantEmail,
+      ageDays: applicationSummary.ageDays,
+      submittedAt: applicationSummary.submittedAt,
+      reviewUrl: `${this.config.get('frontend.url')}/admin/instructor-applications/${applicationSummary.applicationId}`,
+      locale,
+    });
+    await this.enqueue(adminEmail, template.subject, template.html);
+  }
+
+  async sendInstructorApplicationSlaEscalation(
+    seniorAdminEmail: string,
+    applicationSummary: {
+      applicationId: string;
+      applicantName: string;
+      applicantEmail: string;
+      ageDays: number;
+      submittedAt: Date;
+    },
+    locale = 'en',
+  ): Promise<void> {
+    const template = emailTemplates.instructorApplicationSlaEscalation({
+      applicationId: applicationSummary.applicationId,
+      applicantName: applicationSummary.applicantName,
+      applicantEmail: applicationSummary.applicantEmail,
+      ageDays: applicationSummary.ageDays,
+      submittedAt: applicationSummary.submittedAt,
+      reviewUrl: `${this.config.get('frontend.url')}/admin/instructor-applications/${applicationSummary.applicationId}`,
+      locale,
+    });
+    await this.enqueue(seniorAdminEmail, template.subject, template.html);
+  }
+
   private async notifyPg() {
     if (!this.pgClient) return;
     try {
