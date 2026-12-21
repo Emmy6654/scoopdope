@@ -228,347 +228,61 @@ const waitlistMessages = {
   },
 };
 
-const enrollmentMessages = {
+const instructorApplicationSlaMessages = {
   en: {
-    subject: (courseTitle: string) => `You're enrolled in "${courseTitle}"`,
-    title: (courseTitle: string) => `Welcome to ${courseTitle}!`,
-    greeting: 'Hi',
-    body: "You've successfully enrolled. Start learning now:",
-    cta: 'Go to Course',
-    unsubscribe: 'Unsubscribe',
+    reminderSubject: 'Instructor application pending for over 7 days',
+    reminderTitle: 'Instructor application SLA reminder',
+    reminderBody:
+      'The following instructor application has been pending for more than 7 days and requires review:',
+    escalationSubject: 'Instructor application escalated: pending for over 14 days',
+    escalationTitle: 'Instructor application SLA escalation',
+    escalationBody:
+      'The following instructor application has been pending for more than 14 days and has been escalated for urgent review:',
+    applicantLabel: 'Applicant',
+    ageLabel: 'Days pending',
+    reviewLabel: 'Review application',
+    greeting: 'Hello',
   },
   es: {
-    subject: (courseTitle: string) => `Te has inscrito en "${courseTitle}"`,
-    title: (courseTitle: string) => `¡Bienvenido a ${courseTitle}!`,
+    reminderSubject: 'Solicitud de instructor pendiente desde hace más de 7 días',
+    reminderTitle: 'Recordatorio de SLA de solicitud de instructor',
+    reminderBody:
+      'La siguiente solicitud de instructor lleva más de 7 días pendiente y requiere revisión:',
+    escalationSubject: 'Solicitud de instructor escalada: pendiente desde hace más de 14 días',
+    escalationTitle: 'Escalado de SLA de solicitud de instructor',
+    escalationBody:
+      'La siguiente solicitud de instructor lleva más de 14 días pendiente y se ha escalado para revisión urgente:',
+    applicantLabel: 'Solicitante',
+    ageLabel: 'Días pendiente',
+    reviewLabel: 'Revisar solicitud',
     greeting: 'Hola',
-    body: 'Te has inscrito correctamente. Empieza a aprender ahora:',
-    cta: 'Ir al curso',
-    unsubscribe: 'Cancelar suscripción',
   },
   fr: {
-    subject: (courseTitle: string) => `Vous êtes inscrit à « ${courseTitle} »`,
-    title: (courseTitle: string) => `Bienvenue dans ${courseTitle} !`,
+    reminderSubject: 'Candidature d’instructeur en attente depuis plus de 7 jours',
+    reminderTitle: 'Rappel SLA de candidature d’instructeur',
+    reminderBody:
+      'La candidature d’instructeur suivante est en attente depuis plus de 7 jours et doit être examinée :',
+    escalationSubject: 'Candidature d’instructeur escaladée : en attente depuis plus de 14 jours',
+    escalationTitle: 'Escalade SLA de candidature d’instructeur',
+    escalationBody:
+      'La candidature d’instructeur suivante est en attente depuis plus de 14 jours et a été escaladée pour un examen urgent :',
+    applicantLabel: 'Candidat',
+    ageLabel: 'Jours en attente',
+    reviewLabel: 'Examiner la candidature',
     greeting: 'Bonjour',
-    body: 'Votre inscription a bien été enregistrée. Commencez à apprendre dès maintenant :',
-    cta: 'Accéder au cours',
-    unsubscribe: 'Se désabonner',
   },
   ar: {
-    subject: (courseTitle: string) => `لقد سجّلت في "${courseTitle}"`,
-    title: (courseTitle: string) => `مرحبًا بك في ${courseTitle}!`,
+    reminderSubject: 'طلب المدرّس معلّق منذ أكثر من 7 أيام',
+    reminderTitle: 'تذكير باتفاقية مستوى الخدمة لطلب المدرّس',
+    reminderBody: 'طلب المدرّس التالي معلّق منذ أكثر من 7 أيام ويحتاج إلى مراجعة:',
+    escalationSubject: 'تم تصعيد طلب المدرّس: معلّق منذ أكثر من 14 يومًا',
+    escalationTitle: 'تصعيد اتفاقية مستوى الخدمة لطلب المدرّس',
+    escalationBody:
+      'طلب المدرّس التالي معلّق منذ أكثر من 14 يومًا وتم تصعيده للمراجعة العاجلة:',
+    applicantLabel: 'المتقدّم',
+    ageLabel: 'عدد الأيام المعلّقة',
+    reviewLabel: 'مراجعة الطلب',
     greeting: 'مرحبًا',
-    body: 'لقد سجّلت بنجاح. ابدأ التعلّم الآن:',
-    cta: 'الانتقال إلى الدورة',
-    unsubscribe: 'إلغاء الاشتراك',
-  },
-};
-
-const completionMessages = {
-  en: {
-    subject: (courseTitle: string) => `Congratulations! You completed "${courseTitle}"`,
-    title: '🎉 Course Completed!',
-    greeting: 'Hi',
-    body: (courseTitle: string) =>
-      `You've completed <strong>${courseTitle}</strong>. Your credential is ready:`,
-    cta: 'View Credential',
-    unsubscribe: 'Unsubscribe',
-  },
-  es: {
-    subject: (courseTitle: string) => `¡Enhorabuena! Has completado "${courseTitle}"`,
-    title: '🎉 ¡Curso completado!',
-    greeting: 'Hola',
-    body: (courseTitle: string) =>
-      `Has completado <strong>${courseTitle}</strong>. Tu credencial está lista:`,
-    cta: 'Ver credencial',
-    unsubscribe: 'Cancelar suscripción',
-  },
-  fr: {
-    subject: (courseTitle: string) => `Félicitations ! Vous avez terminé « ${courseTitle} »`,
-    title: '🎉 Cours terminé !',
-    greeting: 'Bonjour',
-    body: (courseTitle: string) =>
-      `Vous avez terminé <strong>${courseTitle}</strong>. Votre certificat est prêt :`,
-    cta: 'Voir le certificat',
-    unsubscribe: 'Se désabonner',
-  },
-  ar: {
-    subject: (courseTitle: string) => `تهانينا! لقد أكملت "${courseTitle}"`,
-    title: '🎉 تم إكمال الدورة!',
-    greeting: 'مرحبًا',
-    body: (courseTitle: string) =>
-      `لقد أكملت <strong>${courseTitle}</strong>. شهادتك جاهزة:`,
-    cta: 'عرض الشهادة',
-    unsubscribe: 'إلغاء الاشتراك',
-  },
-};
-
-const credentialIssuedMessages = {
-  en: {
-    subject: (courseTitle: string) => `Your blockchain credential for "${courseTitle}" is ready`,
-    title: '🏆 Credential Issued on Stellar',
-    greeting: 'Hi',
-    body: (courseTitle: string) =>
-      `Your credential for <strong>${courseTitle}</strong> has been recorded on the Stellar blockchain.`,
-    transactionLabel: 'Transaction:',
-    unsubscribe: 'Unsubscribe',
-  },
-  es: {
-    subject: (courseTitle: string) => `Tu credencial blockchain para "${courseTitle}" está lista`,
-    title: '🏆 Credencial emitida en Stellar',
-    greeting: 'Hola',
-    body: (courseTitle: string) =>
-      `Tu credencial para <strong>${courseTitle}</strong> se ha registrado en la blockchain de Stellar.`,
-    transactionLabel: 'Transacción:',
-    unsubscribe: 'Cancelar suscripción',
-  },
-  fr: {
-    subject: (courseTitle: string) => `Votre certificat blockchain pour « ${courseTitle} » est prêt`,
-    title: '🏆 Certificat émis sur Stellar',
-    greeting: 'Bonjour',
-    body: (courseTitle: string) =>
-      `Votre certificat pour <strong>${courseTitle}</strong> a été enregistré sur la blockchain Stellar.`,
-    transactionLabel: 'Transaction :',
-    unsubscribe: 'Se désabonner',
-  },
-  ar: {
-    subject: (courseTitle: string) => `شهادة البلوكتشين الخاصة بك لدورة "${courseTitle}" جاهزة`,
-    title: '🏆 تم إصدار الشهادة على Stellar',
-    greeting: 'مرحبًا',
-    body: (courseTitle: string) =>
-      `تم تسجيل شهادتك لدورة <strong>${courseTitle}</strong> على بلوكتشين Stellar.`,
-    transactionLabel: 'المعاملة:',
-    unsubscribe: 'إلغاء الاشتراك',
-  },
-};
-
-const moduleUnlockedMessages = {
-  en: {
-    subject: (courseTitle: string) => `New content unlocked in "${courseTitle}"`,
-    title: '🔓 New Module Available',
-    greeting: 'Hi',
-    body: (courseTitle: string) =>
-      `A new module has just unlocked in <strong>${courseTitle}</strong>:`,
-    cta: 'Start Learning',
-    unsubscribe: 'Unsubscribe',
-  },
-  es: {
-    subject: (courseTitle: string) => `Nuevo contenido desbloqueado en "${courseTitle}"`,
-    title: '🔓 Nuevo módulo disponible',
-    greeting: 'Hola',
-    body: (courseTitle: string) =>
-      `Se acaba de desbloquear un nuevo módulo en <strong>${courseTitle}</strong>:`,
-    cta: 'Empezar a aprender',
-    unsubscribe: 'Cancelar suscripción',
-  },
-  fr: {
-    subject: (courseTitle: string) => `Nouveau contenu débloqué dans « ${courseTitle} »`,
-    title: '🔓 Nouveau module disponible',
-    greeting: 'Bonjour',
-    body: (courseTitle: string) =>
-      `Un nouveau module vient d’être débloqué dans <strong>${courseTitle}</strong> :`,
-    cta: 'Commencer à apprendre',
-    unsubscribe: 'Se désabonner',
-  },
-  ar: {
-    subject: (courseTitle: string) => `محتوى جديد متاح في "${courseTitle}"`,
-    title: '🔓 وحدة جديدة متاحة',
-    greeting: 'مرحبًا',
-    body: (courseTitle: string) =>
-      `تم فتح وحدة جديدة للتو في <strong>${courseTitle}</strong>:`,
-    cta: 'ابدأ التعلّم',
-    unsubscribe: 'إلغاء الاشتراك',
-  },
-};
-
-const liveSessionReminderMessages = {
-  en: {
-    subject: (sessionTitle: string, timeLabel: string) =>
-      `⏰ Reminder: "${sessionTitle}" starts in ${timeLabel}`,
-    title: (timeLabel: string) => `⏰ Session starting in ${timeLabel}`,
-    greeting: 'Hi',
-    body: (sessionTitle: string, timeLabel: string) =>
-      `<strong>${sessionTitle}</strong> starts in ${timeLabel}.`,
-    dateLabel: 'Date:',
-    joinLabel: 'Join:',
-    cta: 'Join Now',
-  },
-  es: {
-    subject: (sessionTitle: string, timeLabel: string) =>
-      `⏰ Recordatorio: "${sessionTitle}" empieza en ${timeLabel}`,
-    title: (timeLabel: string) => `⏰ La sesión empieza en ${timeLabel}`,
-    greeting: 'Hola',
-    body: (sessionTitle: string, timeLabel: string) =>
-      `<strong>${sessionTitle}</strong> empieza en ${timeLabel}.`,
-    dateLabel: 'Fecha:',
-    joinLabel: 'Unirse:',
-    cta: 'Unirse ahora',
-  },
-  fr: {
-    subject: (sessionTitle: string, timeLabel: string) =>
-      `⏰ Rappel : « ${sessionTitle} » commence dans ${timeLabel}`,
-    title: (timeLabel: string) => `⏰ La session commence dans ${timeLabel}`,
-    greeting: 'Bonjour',
-    body: (sessionTitle: string, timeLabel: string) =>
-      `<strong>${sessionTitle}</strong> commence dans ${timeLabel}.`,
-    dateLabel: 'Date :',
-    joinLabel: 'Rejoindre :',
-    cta: 'Rejoindre maintenant',
-  },
-  ar: {
-    subject: (sessionTitle: string, timeLabel: string) =>
-      `⏰ تذكير: "${sessionTitle}" يبدأ خلال ${timeLabel}`,
-    title: (timeLabel: string) => `⏰ الجلسة تبدأ خلال ${timeLabel}`,
-    greeting: 'مرحبًا',
-    body: (sessionTitle: string, timeLabel: string) =>
-      `<strong>${sessionTitle}</strong> يبدأ خلال ${timeLabel}.`,
-    dateLabel: 'التاريخ:',
-    joinLabel: 'الانضمام:',
-    cta: 'انضم الآن',
-  },
-};
-
-const batchEnrollmentCompleteMessages = {
-  en: {
-    subject: (jobId: string) => `Batch enrollment job ${jobId} completed`,
-    title: '✅ Batch Enrollment Complete',
-    greeting: 'Hi',
-    body: (jobId: string) =>
-      `Your batch enrollment job <code>${jobId}</code> has finished processing.`,
-    totalLabel: 'Total enrollments:',
-    processedLabel: 'Processed:',
-    failedLabel: 'Failed:',
-    cta: 'View Results',
-    unsubscribe: 'Unsubscribe',
-  },
-  es: {
-    subject: (jobId: string) => `El trabajo de inscripción masiva ${jobId} ha finalizado`,
-    title: '✅ Inscripción masiva completada',
-    greeting: 'Hola',
-    body: (jobId: string) =>
-      `Tu trabajo de inscripción masiva <code>${jobId}</code> ha terminado de procesarse.`,
-    totalLabel: 'Inscripciones totales:',
-    processedLabel: 'Procesadas:',
-    failedLabel: 'Fallidas:',
-    cta: 'Ver resultados',
-    unsubscribe: 'Cancelar suscripción',
-  },
-  fr: {
-    subject: (jobId: string) => `Le traitement d’inscription par lot ${jobId} est terminé`,
-    title: '✅ Inscription par lot terminée',
-    greeting: 'Bonjour',
-    body: (jobId: string) =>
-      `Votre traitement d’inscription par lot <code>${jobId}</code> est terminé.`,
-    totalLabel: 'Inscriptions totales :',
-    processedLabel: 'Traitées :',
-    failedLabel: 'Échouées :',
-    cta: 'Voir les résultats',
-    unsubscribe: 'Se désabonner',
-  },
-  ar: {
-    subject: (jobId: string) => `اكتملت مهمة التسجيل الجماعي ${jobId}`,
-    title: '✅ اكتمل التسجيل الجماعي',
-    greeting: 'مرحبًا',
-    body: (jobId: string) =>
-      `اكتملت معالجة مهمة التسجيل الجماعي <code>${jobId}</code>.`,
-    totalLabel: 'إجمالي التسجيلات:',
-    processedLabel: 'تمت المعالجة:',
-    failedLabel: 'فشلت:',
-    cta: 'عرض النتائج',
-    unsubscribe: 'إلغاء الاشتراك',
-  },
-};
-
-const dataExportReadyMessages = {
-  en: {
-    subject: 'Your data export is ready',
-    title: '📦 Your Data Export is Ready',
-    greeting: 'Hi',
-    body: 'Your personal data export is ready to download. The ZIP archive contains separate JSON files for each data category.',
-    cta: 'Download Export',
-    expires: (expiresAt: string) =>
-      `This download link expires on <strong>${expiresAt}</strong> (48 hours after it was generated).`,
-    unsubscribe: 'Unsubscribe',
-  },
-  es: {
-    subject: 'Tu exportación de datos está lista',
-    title: '📦 Tu exportación de datos está lista',
-    greeting: 'Hola',
-    body: 'Tu exportación de datos personales está lista para descargar. El archivo ZIP contiene archivos JSON separados para cada categoría de datos.',
-    cta: 'Descargar exportación',
-    expires: (expiresAt: string) =>
-      `Este enlace de descarga caduca el <strong>${expiresAt}</strong> (48 horas después de generarse).`,
-    unsubscribe: 'Cancelar suscripción',
-  },
-  fr: {
-    subject: 'Votre export de données est prêt',
-    title: '📦 Votre export de données est prêt',
-    greeting: 'Bonjour',
-    body: 'Votre export de données personnelles est prêt à être téléchargé. L’archive ZIP contient des fichiers JSON distincts pour chaque catégorie de données.',
-    cta: 'Télécharger l’export',
-    expires: (expiresAt: string) =>
-      `Ce lien de téléchargement expire le <strong>${expiresAt}</strong> (48 heures après sa génération).`,
-    unsubscribe: 'Se désabonner',
-  },
-  ar: {
-    subject: 'تصدير بياناتك جاهز',
-    title: '📦 تصدير بياناتك جاهز',
-    greeting: 'مرحبًا',
-    body: 'تصدير بياناتك الشخصية جاهز للتنزيل. يحتوي ملف ZIP على ملفات JSON منفصلة لكل فئة من البيانات.',
-    cta: 'تنزيل التصدير',
-    expires: (expiresAt: string) =>
-      `ينتهي صلاحية رابط التنزيل هذا في <strong>${expiresAt}</strong> (بعد 48 ساعة من إنشائه).`,
-    unsubscribe: 'إلغاء الاشتراك',
-  },
-};
-
-const calendarInviteMessages = {
-  en: {
-    subject: (sessionTitle: string) => `📅 Live Session: ${sessionTitle}`,
-    title: "📅 You're invited to a live session",
-    greeting: 'Hi',
-    body: (sessionTitle: string) => `<strong>${sessionTitle}</strong> has been scheduled.`,
-    dateLabel: 'Date:',
-    durationLabel: 'Duration:',
-    durationValue: (duration: number) => `${duration} minutes`,
-    joinLabel: 'Join:',
-    calendarNote: 'Add to your calendar using the attached .ics file.',
-    cta: 'View Session',
-  },
-  es: {
-    subject: (sessionTitle: string) => `📅 Sesión en vivo: ${sessionTitle}`,
-    title: '📅 Estás invitado a una sesión en vivo',
-    greeting: 'Hola',
-    body: (sessionTitle: string) => `<strong>${sessionTitle}</strong> ha sido programada.`,
-    dateLabel: 'Fecha:',
-    durationLabel: 'Duración:',
-    durationValue: (duration: number) => `${duration} minutos`,
-    joinLabel: 'Unirse:',
-    calendarNote: 'Añádelo a tu calendario con el archivo .ics adjunto.',
-    cta: 'Ver sesión',
-  },
-  fr: {
-    subject: (sessionTitle: string) => `📅 Session en direct : ${sessionTitle}`,
-    title: '📅 Vous êtes invité à une session en direct',
-    greeting: 'Bonjour',
-    body: (sessionTitle: string) => `<strong>${sessionTitle}</strong> a été programmée.`,
-    dateLabel: 'Date :',
-    durationLabel: 'Durée :',
-    durationValue: (duration: number) => `${duration} minutes`,
-    joinLabel: 'Rejoindre :',
-    calendarNote: 'Ajoutez-la à votre calendrier grâce au fichier .ics joint.',
-    cta: 'Voir la session',
-  },
-  ar: {
-    subject: (sessionTitle: string) => `📅 جلسة مباشرة: ${sessionTitle}`,
-    title: '📅 أنت مدعو إلى جلسة مباشرة',
-    greeting: 'مرحبًا',
-    body: (sessionTitle: string) => `تمت جدولة <strong>${sessionTitle}</strong>.`,
-    dateLabel: 'التاريخ:',
-    durationLabel: 'المدة:',
-    durationValue: (duration: number) => `${duration} دقيقة`,
-    joinLabel: 'الانضمام:',
-    calendarNote: 'أضفها إلى تقويمك باستخدام ملف .ics المرفق.',
-    cta: 'عرض الجلسة',
   },
 };
 
@@ -576,26 +290,7 @@ type ApplicationLocale = keyof typeof applicationMessages;
 type WaitlistLocale = keyof typeof waitlistMessages;
 type QaLocale = keyof typeof qaMessages;
 type ModerationLocale = keyof typeof moderationMessages;
-type EnrollmentLocale = keyof typeof enrollmentMessages;
-type CompletionLocale = keyof typeof completionMessages;
-type CredentialIssuedLocale = keyof typeof credentialIssuedMessages;
-type ModuleUnlockedLocale = keyof typeof moduleUnlockedMessages;
-type LiveSessionReminderLocale = keyof typeof liveSessionReminderMessages;
-type BatchEnrollmentCompleteLocale = keyof typeof batchEnrollmentCompleteMessages;
-type DataExportReadyLocale = keyof typeof dataExportReadyMessages;
-type CalendarInviteLocale = keyof typeof calendarInviteMessages;
-
-/**
- * Normalizes a locale string (e.g. "es-MX", "ES") to a supported base locale,
- * falling back to English when the locale is missing or unsupported.
- */
-const resolveLocale = <T extends Record<string, unknown>>(
-  messages: T,
-  locale?: string
-): keyof T => {
-  const base = (locale || 'en').split('-')[0].toLowerCase();
-  return (base in messages ? base : 'en') as keyof T;
-};
+type InstructorApplicationSlaLocale = keyof typeof instructorApplicationSlaMessages;
 
 const isRtlLocale = (locale?: string) => (locale || 'en').split('-')[0].toLowerCase() === 'ar';
 
@@ -738,6 +433,34 @@ const moderationTemplate = (
   };
 };
 
+const instructorApplicationSlaTemplate = (
+  kind: 'reminder' | 'escalation',
+  data: {
+    userName: string;
+    ageDays: number;
+    reviewUrl: string;
+    locale?: string;
+  }
+) => {
+  const locale = (data.locale || 'en').split('-')[0] as InstructorApplicationSlaLocale;
+  const messages = instructorApplicationSlaMessages[locale] || instructorApplicationSlaMessages.en;
+  const title = messages[`${kind}Title`];
+  const body = messages[`${kind}Body`];
+
+  const inner = `
+      <h2>${title}</h2>
+      <p>${messages.greeting},</p>
+      <p>${body}</p>
+      <p><strong>${messages.applicantLabel}:</strong> ${escapeHtml(data.userName)}</p>
+      <p><strong>${messages.ageLabel}:</strong> ${data.ageDays}</p>
+      <a href="${escapeHtml(data.reviewUrl)}" style="background:#4F46E5;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;display:inline-block">${messages.reviewLabel}</a>`;
+
+  return {
+    subject: messages[`${kind}Subject`],
+    html: wrapEmail(locale, inner),
+  };
+};
+
 export const emailTemplates = {
   applicationReceived: (data: { userName: string; locale?: string }) =>
     applicationTemplate('received', data),
@@ -751,6 +474,20 @@ export const emailTemplates = {
     adminNote?: string | null;
     rejectionReason?: string | null;
   }) => applicationTemplate('rejected', data),
+
+  instructorApplicationSlaReminder: (data: {
+    userName: string;
+    ageDays: number;
+    reviewUrl: string;
+    locale?: string;
+  }) => instructorApplicationSlaTemplate('reminder', data),
+
+  instructorApplicationSlaEscalation: (data: {
+    userName: string;
+    ageDays: number;
+    reviewUrl: string;
+    locale?: string;
+  }) => instructorApplicationSlaTemplate('escalation', data),
 
   newQuestion: (data: {
     userName: string;
@@ -931,6 +668,27 @@ export const emailTemplates = {
 
     return {
       subject: 'Your data export is ready',
+      html,
+      text: htmlToPlainText(html),
+    };
+  },
+
+  accountLocked: (data: { userName: string; unlockUrl: string; lockDurationMinutes?: number; locale?: string }): EmailTemplate => {
+    const duration = data.lockDurationMinutes ?? 15;
+    const html = wrapEmail(
+      data.locale,
+      `
+        <h2>🔒 Your account has been temporarily locked</h2>
+        <p>Hi ${escapeHtml(data.userName)},</p>
+        <p>We detected too many failed sign-in attempts on your account, so we locked it for your protection for ${duration} minutes.</p>
+        <p>If this was you, you can unlock your account immediately using the one-time link below. You will be asked to complete a CAPTCHA to confirm you are human.</p>
+        <a href="${escapeHtml(data.unlockUrl)}" style="background:#DC2626;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;display:inline-block">Unlock My Account</a>
+        <p>This link can only be used once and expires in ${duration} minutes.</p>
+        <p>If you did not attempt to sign in, we recommend changing your password once your account is unlocked.</p>`
+    );
+
+    return {
+      subject: 'Your account has been temporarily locked',
       html,
       text: htmlToPlainText(html),
     };

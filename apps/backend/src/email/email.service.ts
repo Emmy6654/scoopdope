@@ -186,6 +186,52 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     await this.enqueue(data.userEmail, template.subject, template.html);
   }
 
+  async sendInstructorApplicationSlaReminder(
+    adminEmail: string,
+    applicationSummary: {
+      applicationId: string;
+      applicantName: string;
+      applicantEmail: string;
+      ageDays: number;
+      submittedAt: Date;
+    },
+    locale = 'en',
+  ): Promise<void> {
+    const template = emailTemplates.instructorApplicationSlaReminder({
+      applicationId: applicationSummary.applicationId,
+      applicantName: applicationSummary.applicantName,
+      applicantEmail: applicationSummary.applicantEmail,
+      ageDays: applicationSummary.ageDays,
+      submittedAt: applicationSummary.submittedAt,
+      reviewUrl: `${this.config.get('frontend.url')}/admin/instructor-applications/${applicationSummary.applicationId}`,
+      locale,
+    });
+    await this.enqueue(adminEmail, template.subject, template.html);
+  }
+
+  async sendInstructorApplicationSlaEscalation(
+    seniorAdminEmail: string,
+    applicationSummary: {
+      applicationId: string;
+      applicantName: string;
+      applicantEmail: string;
+      ageDays: number;
+      submittedAt: Date;
+    },
+    locale = 'en',
+  ): Promise<void> {
+    const template = emailTemplates.instructorApplicationSlaEscalation({
+      applicationId: applicationSummary.applicationId,
+      applicantName: applicationSummary.applicantName,
+      applicantEmail: applicationSummary.applicantEmail,
+      ageDays: applicationSummary.ageDays,
+      submittedAt: applicationSummary.submittedAt,
+      reviewUrl: `${this.config.get('frontend.url')}/admin/instructor-applications/${applicationSummary.applicationId}`,
+      locale,
+    });
+    await this.enqueue(seniorAdminEmail, template.subject, template.html);
+  }
+
   private async notifyPg() {
     if (!this.pgClient) return;
     try {
@@ -279,6 +325,29 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
   }
 
+  @OnEvent('account.locked')
+  async onAccountLocked(payload: {
+    userId: string;
+    userEmail: string;
+    userName: string;
+    unlockToken: string;
+    lockedUntil?: string;
+    locale?: string;
+  }) {
+    const unlockUrl = `${this.config.get('frontend.url')}/auth/unlock-account?token=${payload.unlockToken}`;
+    const logoUrl = this.config.get<string>('email.logoUrl');
+
+    const tpl = emailTemplates.accountLocked({
+      userName: payload.userName,
+      unlockUrl,
+      lockedUntil: payload.lockedUntil,
+      logo: logoUrl,
+      locale: payload.locale ?? 'en',
+    });
+
+    await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
+  }
+
   @OnEvent('enrollment.created')
   async onEnrollment(payload: { userId: string; courseId: string; userEmail: string; userName: string; courseTitle: string; locale?: string }) {
     const prefs = await this.getOrCreatePrefs(payload.userId);
@@ -291,6 +360,28 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
       courseUrl: `${this.config.get('frontend.url')}/courses/${payload.courseId}`,
       unsubscribeUrl: this.unsubscribeUrl(prefs.unsubscribeToken),
       locale,
+    });
+    await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
+  }
+
+  @OnEvent('waitlist.enrolled')
+  async onWaitlistEnrolled(payload: {
+    userId: string;
+    courseId: string;
+    userEmail: string;
+    userName: string;
+    courseTitle: string;
+    locale?: string;
+  }) {
+    const prefs = await this.getOrCreatePrefs(payload.userId);
+    if (prefs.unsubscribedAll || !prefs.enrollment) return;
+
+    const tpl = emailTemplates.enrollment({
+      userName: payload.userName,
+      courseTitle: payload.courseTitle,
+      courseUrl: `${this.config.get('frontend.url')}/courses/${payload.courseId}`,
+      unsubscribeUrl: this.unsubscribeUrl(prefs.unsubscribeToken),
+      locale: payload.locale ?? 'en',
     });
     await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
   }
