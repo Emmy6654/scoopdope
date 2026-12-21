@@ -23,6 +23,7 @@ import { CourseVersioningController } from './course-versioning.controller';
 import { CoursePrerequisite } from './course-prerequisite.entity';
 import { PrerequisitesService } from './prerequisites.service';
 import { PrerequisitesController } from './prerequisites.controller';
+import { AdminPrerequisitesController } from './admin-prerequisites.controller';
 import { CourseSchedulerService } from './course-scheduler.service';
 import { DripSchedulerService } from './drip-scheduler.service';
 import { TranscribeService } from './transcribe.service';
@@ -74,6 +75,7 @@ import { AuditModule } from '../audit/audit.module';
     ReviewsController,
     CourseVersioningController,
     PrerequisitesController,
+    AdminPrerequisitesController,
     InstructorAssignmentController,
     CourseImportController,
   ],
