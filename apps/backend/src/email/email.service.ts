@@ -323,6 +323,28 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
   }
 
+  @OnEvent('waitlist.enrolled')
+  async onWaitlistEnrolled(payload: {
+    userId: string;
+    courseId: string;
+    userEmail: string;
+    userName: string;
+    courseTitle: string;
+    locale?: string;
+  }) {
+    const prefs = await this.getOrCreatePrefs(payload.userId);
+    if (prefs.unsubscribedAll || !prefs.enrollment) return;
+
+    const tpl = emailTemplates.enrollment({
+      userName: payload.userName,
+      courseTitle: payload.courseTitle,
+      courseUrl: `${this.config.get('frontend.url')}/courses/${payload.courseId}`,
+      unsubscribeUrl: this.unsubscribeUrl(prefs.unsubscribeToken),
+      locale: payload.locale ?? 'en',
+    });
+    await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
+  }
+
   @OnEvent('enrollment.completed')
   async onCompletion(payload: { userId: string; courseId: string; userEmail: string; userName: string; courseTitle: string; locale?: string }) {
     const prefs = await this.getOrCreatePrefs(payload.userId);
