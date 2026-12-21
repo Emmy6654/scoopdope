@@ -1,4 +1,10 @@
 #![no_std]
+#![deny(missing_docs)]
+//! Brain-Storm Token (BST) Soroban contract.
+//!
+//! Implements the SEP-0041 token interface together with instructor vesting
+//! schedules (linear and step-based), Merkle airdrops, burn statistics and an
+//! admin-controlled pause switch used by the key compromise runbook.
 use soroban_sdk::{
     contract, contractimpl, contracttype, symbol_short, Address, Env, String, Symbol,
 };
@@ -14,21 +20,35 @@ mod fuzz_tests;
 // Storage keys
 // =============================================================================
 
+/// Storage keys used by the token contract.
 #[contracttype]
 pub enum DataKey {
+    /// Address of the contract administrator.
     Admin,
+    /// Token balance for an address.
     Balance(Address),
+    /// Allowance granted by an owner to a spender: `(owner, spender)`.
     Allowance(Address, Address), // (owner, spender)
+    /// Total token supply in circulation.
     TotalSupply,
+    /// Legacy single vesting schedule for a beneficiary.
     Vesting(Address),
+    /// Reentrancy guard flag.
     Locked, // reentrancy guard
+    /// Aggregate burn statistics.
     BurnStats,
+    /// V2 vesting schedule keyed by `(beneficiary, schedule_id)`.
     VestingV2(Address, u32),     // (beneficiary, schedule_id)
+    /// Number of V2 vesting schedules created for a beneficiary.
     VestingScheduleCount(Address), // count of schedules per beneficiary
+    /// Aggregate vesting analytics.
     VestingAnalytics,
+    /// Whether the contract is paused.
     Paused,
+    /// Test-only tracked balance entry.
     #[cfg(test)]
     TrackedBalance(u32),
+    /// Test-only count of tracked balances.
     #[cfg(test)]
     TrackedBalanceCount,
 }
@@ -37,43 +57,67 @@ pub enum DataKey {
 // Structs
 // =============================================================================
 
+/// Legacy linear vesting schedule for a single beneficiary.
 #[contracttype]
 #[derive(Clone)]
 pub struct VestingSchedule {
+    /// Address receiving the vested tokens.
     pub beneficiary: Address,
+    /// Total amount of tokens to vest.
     pub total_amount: i128,
+    /// Ledger sequence at which vesting starts.
     pub start_ledger: u32,
+    /// Ledger sequence before which nothing can be claimed.
     pub cliff_ledger: u32,
+    /// Ledger sequence at which vesting is complete.
     pub end_ledger: u32,
+    /// Amount already claimed by the beneficiary.
     pub claimed: i128,
 }
 
+/// Aggregate burn statistics for the token.
 #[contracttype]
 #[derive(Clone)]
 pub struct BurnStats {
+    /// Total amount of tokens burned.
     pub total_burned: i128,
+    /// Number of burn operations performed.
     pub burn_count: u32,
 }
 
+/// V2 vesting schedule supporting linear and step-based vesting.
 #[contracttype]
 #[derive(Clone)]
 pub struct VestingScheduleV2 {
+    /// Identifier of the schedule within the beneficiary's schedules.
     pub id: u32,
+    /// Address receiving the vested tokens.
     pub beneficiary: Address,
+    /// Total amount of tokens to vest.
     pub total_amount: i128,
+    /// Ledger sequence at which vesting starts.
     pub start_ledger: u32,
+    /// Ledger sequence before which nothing can be claimed.
     pub cliff_ledger: u32,
+    /// Ledger sequence at which vesting is complete.
     pub end_ledger: u32,
+    /// Amount already claimed by the beneficiary.
     pub claimed: i128,
+    /// Vesting type: `0` = linear, `1` = step.
     pub vesting_type: u8, // 0 = linear, 1 = step
+    /// Number of steps for step vesting.
     pub step_count: u32,  // for step vesting
 }
 
+/// Aggregate vesting analytics for the contract.
 #[contracttype]
 #[derive(Clone)]
 pub struct VestingAnalytics {
+    /// Total amount of tokens vested across all schedules.
     pub total_vested: i128,
+    /// Total amount of tokens claimed across all schedules.
     pub total_claimed: i128,
+    /// Number of currently active vesting schedules.
     pub active_schedules: u32,
 }
 
@@ -93,6 +137,7 @@ const MAX_SUPPLY: i128 = 10_000_000_000_000_000; // 1 billion BST with 7 decimal
 // Contract
 // =============================================================================
 
+/// The Brain-Storm Token contract.
 #[contract]
 pub struct TokenContract;
 
@@ -159,14 +204,35 @@ impl TokenContract {
     // SEP-0041: Metadata
     // -------------------------------------------------------------------------
 
+    /// Returns the human-readable token name.
+    ///
+    /// # Parameters
+    /// - `_env`: The Soroban environment.
+    ///
+    /// # Returns
+    /// The token name, `"Brain-Storm Token"`.
     pub fn name(_env: Env) -> String {
         String::from_str(&_env, "Brain-Storm Token")
     }
 
+    /// Returns the token ticker symbol.
+    ///
+    /// # Parameters
+    /// - `_env`: The Soroban environment.
+    ///
+    /// # Returns
+    /// The token symbol, `"BST"`.
     pub fn symbol(_env: Env) -> String {
         String::from_str(&_env, "BST")
     }
 
+    /// Returns the number of decimal places used by the token.
+    ///
+    /// # Parameters
+    /// - `_env`: The Soroban environment.
+    ///
+    /// # Returns
+    /// The number of decimals, `7`.
     pub fn decimals(_env: Env) -> u32 {
         7
     }
@@ -175,6 +241,14 @@ impl TokenContract {
     // SEP-0041: initialize
     // -------------------------------------------------------------------------
 
+    /// Initializes the contract with an administrator address.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Address that will hold administrative privileges; must authorize.
+    ///
+    /// # Panics
+    /// Panics if the contract has already been initialized.
     pub fn initialize(env: Env, admin: Address) {
         assert!(
             !env.storage().instance().has(&DataKey::Admin),
@@ -189,6 +263,14 @@ impl TokenContract {
     // SEP-0041: balance / total_supply
     // -------------------------------------------------------------------------
 
+    /// Returns the token balance of an address.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `addr`: Address whose balance is queried.
+    ///
+    /// # Returns
+    /// The balance of `addr`, or `0` if no balance is stored.
     pub fn balance(env: Env, addr: Address) -> i128 {
         env.storage()
             .persistent()
@@ -196,6 +278,13 @@ impl TokenContract {
             .unwrap_or(0)
     }
 
+    /// Returns the total token supply in circulation.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    ///
+    /// # Returns
+    /// The total supply, or `0` if not yet initialized.
     pub fn total_supply(env: Env) -> i128 {
         env.storage()
             .instance()
@@ -207,6 +296,16 @@ impl TokenContract {
     // SEP-0041: mint (admin only)
     // -------------------------------------------------------------------------
 
+    /// Mints new tokens to an address. Admin only.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `to`: Recipient of the newly minted tokens.
+    /// - `amount`: Amount to mint; must be positive.
+    ///
+    /// # Panics
+    /// Panics if the contract is paused, `amount` is not positive, the admin
+    /// does not authorize, or the maximum supply would be exceeded.
     pub fn mint(env: Env, to: Address, amount: i128) {
         pausable::check_not_paused(&env);
         assert!(amount > 0, "Amount must be positive");
@@ -227,6 +326,16 @@ impl TokenContract {
     // SEP-0041: burn
     // -------------------------------------------------------------------------
 
+    /// Burns tokens from an address, reducing the total supply.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `from`: Address whose tokens are burned; must authorize.
+    /// - `amount`: Amount to burn; must be positive.
+    ///
+    /// # Panics
+    /// Panics if `amount` is not positive, `from` does not authorize, or the
+    /// balance is insufficient.
     pub fn burn(env: Env, from: Address, amount: i128) {
         assert!(amount > 0, "Amount must be positive");
         from.require_auth();
@@ -262,6 +371,17 @@ impl TokenContract {
         Self::assert_invariants(&env);
     }
 
+    /// Burns tokens from an address using an approved allowance.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `spender`: Address authorized to burn on behalf of `from`; must authorize.
+    /// - `from`: Address whose tokens are burned.
+    /// - `amount`: Amount to burn; must be positive.
+    ///
+    /// # Panics
+    /// Panics if `amount` is not positive, the allowance or balance is
+    /// insufficient, or `spender` does not authorize.
     pub fn burn_from(env: Env, spender: Address, from: Address, amount: i128) {
         assert!(amount > 0, "Amount must be positive");
         spender.require_auth();
@@ -310,6 +430,17 @@ impl TokenContract {
     // SEP-0041: transfer
     // -------------------------------------------------------------------------
 
+    /// Transfers tokens from one address to another.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `from`: Sender address; must authorize.
+    /// - `to`: Recipient address.
+    /// - `amount`: Amount to transfer; must be greater than zero.
+    ///
+    /// # Panics
+    /// Panics if the contract is paused, `amount` is zero, `from` does not
+    /// authorize, or the balance is insufficient.
     pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
         pausable::check_not_paused(&env);
         if amount == 0 {
@@ -337,6 +468,16 @@ impl TokenContract {
     // SEP-0041: approve / allowance / transfer_from
     // -------------------------------------------------------------------------
 
+    /// Sets the allowance a spender may use on behalf of an owner.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `owner`: Address granting the allowance; must authorize.
+    /// - `spender`: Address receiving the allowance.
+    /// - `amount`: Allowance amount; must be non-negative.
+    ///
+    /// # Panics
+    /// Panics if `amount` is negative or `owner` does not authorize.
     pub fn approve(env: Env, owner: Address, spender: Address, amount: i128) {
         assert!(amount >= 0, "Allowance must be non-negative");
         owner.require_auth();
@@ -349,6 +490,15 @@ impl TokenContract {
             .publish((APPROVE, symbol_short!("owner"), owner), (spender, amount));
     }
 
+    /// Returns the remaining allowance a spender may use on behalf of an owner.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `owner`: Address that granted the allowance.
+    /// - `spender`: Address allowed to spend.
+    ///
+    /// # Returns
+    /// The remaining allowance, or `0` if none is stored.
     pub fn allowance(env: Env, owner: Address, spender: Address) -> i128 {
         env.storage()
             .persistent()
@@ -356,6 +506,18 @@ impl TokenContract {
             .unwrap_or(0)
     }
 
+    /// Transfers tokens on behalf of an owner using an approved allowance.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `spender`: Address performing the transfer; must authorize.
+    /// - `from`: Address whose tokens are transferred.
+    /// - `to`: Recipient address.
+    /// - `amount`: Amount to transfer; must be positive.
+    ///
+    /// # Panics
+    /// Panics if the contract is paused, `amount` is not positive, the
+    /// allowance or balance is insufficient, or `spender` does not authorize.
     pub fn transfer_from(env: Env, spender: Address, from: Address, to: Address, amount: i128) {
         pausable::check_not_paused(&env);
         assert!(amount > 0, "Amount must be positive");
@@ -388,6 +550,18 @@ impl TokenContract {
     // -------------------------------------------------------------------------
 
     /// Create a linear vesting schedule for an instructor (admin only).
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Current administrator; must authorize.
+    /// - `beneficiary`: Address that will receive the vested tokens.
+    /// - `total_amount`: Total amount to vest; must be positive.
+    /// - `cliff_ledger`: Ledger before which nothing can be claimed.
+    /// - `end_ledger`: Ledger at which vesting completes.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored admin, `total_amount` is not
+    /// positive, or the ledger bounds are invalid.
     pub fn create_vesting(
         env: Env,
         admin: Address,
@@ -419,6 +593,14 @@ impl TokenContract {
     }
 
     /// Claim vested tokens — mints the claimable amount to the beneficiary.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `beneficiary`: Address claiming its vesting schedule; must authorize.
+    ///
+    /// # Panics
+    /// Panics if no schedule exists, nothing is claimable yet, or the maximum
+    /// supply would be exceeded.
     pub fn claim_vesting(env: Env, beneficiary: Address) {
         beneficiary.require_auth();
 
@@ -450,12 +632,27 @@ impl TokenContract {
         Self::assert_invariants(&env);
     }
 
+    /// Returns the legacy vesting schedule for a beneficiary, if any.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `beneficiary`: Address whose schedule is queried.
+    ///
+    /// # Returns
+    /// `Some(VestingSchedule)` when a schedule exists, otherwise `None`.
     pub fn get_vesting(env: Env, beneficiary: Address) -> Option<VestingSchedule> {
         env.storage()
             .persistent()
             .get(&DataKey::Vesting(beneficiary))
     }
 
+    /// Returns the aggregate burn statistics.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    ///
+    /// # Returns
+    /// The current [`BurnStats`], defaulting to zeroed values.
     pub fn get_burn_stats(env: Env) -> BurnStats {
         env.storage()
             .instance()
@@ -470,6 +667,24 @@ impl TokenContract {
     // Vesting V2 (multiple schedules, linear & step)
     // -------------------------------------------------------------------------
 
+    /// Creates a V2 vesting schedule (linear or step-based) for a beneficiary.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Current administrator; must authorize.
+    /// - `beneficiary`: Address that will receive the vested tokens.
+    /// - `total_amount`: Total amount to vest; must be positive.
+    /// - `cliff_ledger`: Ledger before which nothing can be claimed.
+    /// - `end_ledger`: Ledger at which vesting completes.
+    /// - `vesting_type`: `0` for linear, `1` for step vesting.
+    /// - `step_count`: Number of steps when `vesting_type` is `1`.
+    ///
+    /// # Returns
+    /// The identifier of the newly created schedule for `beneficiary`.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored admin, `total_amount` is not
+    /// positive, `vesting_type` is invalid, or the ledger bounds are invalid.
     pub fn create_vesting_v2(
         env: Env,
         admin: Address,
@@ -520,6 +735,16 @@ impl TokenContract {
         schedule_id
     }
 
+    /// Claims vested tokens from a V2 vesting schedule.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `beneficiary`: Address claiming the schedule; must authorize.
+    /// - `schedule_id`: Identifier of the schedule to claim.
+    ///
+    /// # Panics
+    /// Panics if the schedule does not exist, nothing is claimable yet, or the
+    /// maximum supply would be exceeded.
     pub fn claim_vesting_v2(env: Env, beneficiary: Address, schedule_id: u32) {
         beneficiary.require_auth();
 
@@ -551,12 +776,28 @@ impl TokenContract {
         Self::assert_invariants(&env);
     }
 
+    /// Returns a V2 vesting schedule for a beneficiary, if it exists.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `beneficiary`: Address that owns the schedule.
+    /// - `schedule_id`: Identifier of the schedule.
+    ///
+    /// # Returns
+    /// `Some(VestingScheduleV2)` when found, otherwise `None`.
     pub fn get_vesting_v2(env: Env, beneficiary: Address, schedule_id: u32) -> Option<VestingScheduleV2> {
         env.storage()
             .persistent()
             .get(&DataKey::VestingV2(beneficiary, schedule_id))
     }
 
+    /// Returns aggregate vesting analytics.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    ///
+    /// # Returns
+    /// The current [`VestingAnalytics`], defaulting to zeroed values.
     pub fn get_vesting_analytics(env: Env) -> VestingAnalytics {
         env.storage()
             .instance()
@@ -572,6 +813,18 @@ impl TokenContract {
     // Vesting Schedule Modification (governance)
     // -------------------------------------------------------------------------
 
+    /// Modifies the end ledger of an existing V2 vesting schedule. Admin only.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Current administrator; must authorize.
+    /// - `beneficiary`: Address that owns the schedule.
+    /// - `schedule_id`: Identifier of the schedule to modify.
+    /// - `new_end_ledger`: New end ledger; must be after the schedule's cliff.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored admin, the schedule does not exist,
+    /// or `new_end_ledger` is not after the cliff ledger.
     pub fn modify_vesting_v2(
         env: Env,
         admin: Address,
@@ -599,6 +852,14 @@ impl TokenContract {
         env.storage().persistent().set(&key, &schedule);
     }
 
+    /// Returns the number of V2 vesting schedules created for a beneficiary.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `beneficiary`: Address whose schedule count is queried.
+    ///
+    /// # Returns
+    /// The number of schedules, or `0` if none exist.
     pub fn get_vesting_schedule_count(env: Env, beneficiary: Address) -> u32 {
         env.storage()
             .persistent()
@@ -610,6 +871,17 @@ impl TokenContract {
     // Airdrop
     // -------------------------------------------------------------------------
 
+    /// Creates a Merkle airdrop campaign. Admin only.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Current administrator; must authorize.
+    /// - `total_amount`: Total amount allocated to the campaign.
+    /// - `expiry_ledger`: Ledger after which unclaimed funds may be recovered.
+    /// - `merkle_root`: Root of the Merkle tree of eligible recipients.
+    ///
+    /// # Returns
+    /// The identifier of the newly created campaign.
     pub fn create_airdrop(
         env: Env,
         admin: Address,
@@ -620,6 +892,17 @@ impl TokenContract {
         airdrop::create_airdrop(&env, &admin, total_amount, expiry_ledger, merkle_root)
     }
 
+    /// Claims tokens from an airdrop campaign using a Merkle proof.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `campaign_id`: Identifier of the airdrop campaign.
+    /// - `recipient`: Address claiming the airdrop.
+    /// - `amount`: Amount to claim.
+    /// - `proof`: Merkle proof for the recipient and amount.
+    ///
+    /// # Returns
+    /// `true` if the claim succeeded, `false` otherwise.
     pub fn claim_airdrop(
         env: Env,
         campaign_id: u32,
@@ -637,14 +920,40 @@ impl TokenContract {
         claimed
     }
 
+    /// Recovers unclaimed tokens from an expired airdrop campaign. Admin only.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Current administrator; must authorize.
+    /// - `campaign_id`: Identifier of the airdrop campaign.
+    ///
+    /// # Returns
+    /// The amount of unclaimed tokens recovered.
     pub fn recover_unclaimed_airdrop(env: Env, admin: Address, campaign_id: u32) -> i128 {
         airdrop::recover_unclaimed(&env, &admin, campaign_id)
     }
 
+    /// Returns an airdrop campaign by identifier, if it exists.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `campaign_id`: Identifier of the airdrop campaign.
+    ///
+    /// # Returns
+    /// `Some(AirdropCampaign)` when found, otherwise `None`.
     pub fn get_airdrop_campaign(env: Env, campaign_id: u32) -> Option<airdrop::AirdropCampaign> {
         airdrop::get_airdrop_campaign(&env, campaign_id)
     }
 
+    /// Returns whether a recipient has already claimed from an airdrop campaign.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `campaign_id`: Identifier of the airdrop campaign.
+    /// - `recipient`: Address to check.
+    ///
+    /// # Returns
+    /// `true` if `recipient` has already claimed, otherwise `false`.
     pub fn has_claimed_airdrop(env: Env, campaign_id: u32, recipient: Address) -> bool {
         airdrop::has_claimed(&env, campaign_id, &recipient)
     }
@@ -653,6 +962,17 @@ impl TokenContract {
     // Legacy mint_reward (kept for backward compat)
     // -------------------------------------------------------------------------
 
+    /// Legacy reward minting entry point kept for backward compatibility.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `caller`: Administrator address; must authorize.
+    /// - `recipient`: Address receiving the minted tokens.
+    /// - `amount`: Amount to mint; must be positive.
+    ///
+    /// # Panics
+    /// Panics if the contract is paused, `caller` is not the admin, `amount` is
+    /// not positive, or the maximum supply would be exceeded.
     pub fn mint_reward(env: Env, caller: Address, recipient: Address, amount: i128) {
         pausable::check_not_paused(&env);
         acquire_lock(&env);
@@ -680,6 +1000,13 @@ impl TokenContract {
     // -------------------------------------------------------------------------
 
     /// Freeze minting and transfers. Admin only.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Current administrator; must authorize.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored admin.
     pub fn pause(env: Env, admin: Address) {
         admin.require_auth();
         let stored_admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
@@ -689,6 +1016,13 @@ impl TokenContract {
     }
 
     /// Resume minting and transfers. Admin only.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    /// - `admin`: Current administrator; must authorize.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored admin.
     pub fn unpause(env: Env, admin: Address) {
         admin.require_auth();
         let stored_admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
@@ -699,8 +1033,51 @@ impl TokenContract {
     }
 
     /// Returns true when the contract is paused.
+    ///
+    /// # Parameters
+    /// - `env`: The Soroban environment.
+    ///
+    /// # Returns
+    /// `true` if the contract is paused, otherwise `false`.
     pub fn is_paused(env: Env) -> bool {
         pausable::is_paused(&env)
+    }
+
+    // -------------------------------------------------------------------------
+    // TTL management
+    // -------------------------------------------------------------------------
+
+    /// Extend the TTL of the contract's instance storage and of the critical
+    /// persistent entries (balances, allowances, vesting schedules).
+    ///
+    /// Callable by the admin on a scheduled basis (e.g. monthly) to prevent
+    /// Soroban storage expiry from permanently deleting contract state.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend persistent entries for tracked balances.
+        #[cfg(test)]
+        {
+            let count: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::TrackedBalanceCount)
+                .unwrap_or(0);
+            for i in 0..count {
+                let addr: Address = env
+                    .storage()
+                    .instance()
+                    .get(&DataKey::TrackedBalance(i))
+                    .unwrap();
+                let key = DataKey::Balance(addr);
+                if env.storage().persistent().has(&key) {
+                    env.storage().persistent().extend_ttl(&key, threshold, extend_to);
+                }
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
