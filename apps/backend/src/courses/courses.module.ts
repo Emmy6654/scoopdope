@@ -35,6 +35,7 @@ import { InstructorAssignmentController } from './instructor-assignment.controll
 import { CourseImportService } from './course-import.service';
 import { CourseImportController } from './course-import.controller';
 import { AuditModule } from '../audit/audit.module';
+import { AnnouncementsModule } from '../announcements/announcements.module';
 
 @Module({
   imports: [
