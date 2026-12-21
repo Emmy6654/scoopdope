@@ -78,6 +78,7 @@ scoopdope/
 ├── scripts/               # Build and deploy scripts
 ├── docs/                  # Extended documentation
 │   ├── production-deployment-guide.md # Production deployment & mainnet guide
+│   ├── api-integration-guide.md # Third-party API integration guide
 │   ├── api-error-codes.md # API numeric error codes reference
 │   ├── api-versioning.md
 │   ├── api-rate-limiting.md
@@ -145,6 +146,7 @@ scoopdope/
 - RESTful endpoints for auth, courses, users, and Stellar interactions
 - Interactive Swagger docs at `/api/docs`
 - JWT-secured routes with role guards
+- Third-party integration guide: [`docs/api-integration-guide.md`](./docs/api-integration-guide.md) — authentication flows, error handling, webhooks, Stellar wallet integration, rate limiting, versioning, and quickstart examples
 
 ---
 

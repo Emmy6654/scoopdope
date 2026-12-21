@@ -159,6 +159,50 @@ impl CredentialMetadataContract {
         }
         results
     }
+
+    /// Extend the TTL of the contract's instance storage and all critical
+    /// persistent entries (credential metadata and student credential indexes).
+    /// Callable by the admin on a scheduled basis to prevent data loss.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .expect("Not initialized");
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        let next_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextCredentialId)
+            .unwrap_or(1);
+
+        let mut id: u64 = 1;
+        while id < next_id {
+            let meta_key = DataKey::Metadata(id);
+            if env.storage().persistent().has(&meta_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&meta_key, threshold, extend_to);
+
+                if let Some(meta) = env
+                    .storage()
+                    .persistent()
+                    .get::<DataKey, MetadataRecord>(&meta_key)
+                {
+                    let student_key = DataKey::StudentCredentials(meta.student);
+                    if env.storage().persistent().has(&student_key) {
+                        env.storage()
+                            .persistent()
+                            .extend_ttl(&student_key, threshold, extend_to);
+                    }
+                }
+            }
+            id += 1;
+        }
+    }
 }
 
 #[cfg(test)]

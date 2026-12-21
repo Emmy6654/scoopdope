@@ -105,6 +105,60 @@ impl GrantsContract {
     }
 
     // -------------------------------------------------------------------------
+    // TTL Management
+    // -------------------------------------------------------------------------
+
+    /// Extends the TTL of all critical storage entries owned by this contract.
+    ///
+    /// Callable by the admin on a scheduled basis (e.g. monthly) to prevent
+    /// instance and persistent storage entries from expiring.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        let next_id: u64 = env.storage().instance().get(&DataKey::NextGrantId).unwrap();
+        for id in 1..next_id {
+            let grant_key = DataKey::Grant(id);
+            if env.storage().persistent().has(&grant_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&grant_key, threshold, extend_to);
+            }
+
+            let reports_key = DataKey::GrantReporting(id);
+            if env.storage().persistent().has(&reports_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&reports_key, threshold, extend_to);
+            }
+
+            if let Some(grant) = env
+                .storage()
+                .persistent()
+                .get::<DataKey, GrantRecord>(&grant_key)
+            {
+                let applicant_key = DataKey::ApplicantGrants(grant.applicant);
+                if env.storage().persistent().has(&applicant_key) {
+                    env.storage()
+                        .persistent()
+                        .extend_ttl(&applicant_key, threshold, extend_to);
+                }
+
+                for idx in 0..grant.milestone_count {
+                    let milestone_key = DataKey::GrantMilestone(id, idx);
+                    if env.storage().persistent().has(&milestone_key) {
+                        env.storage()
+                            .persistent()
+                            .extend_ttl(&milestone_key, threshold, extend_to);
+                    }
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Grant Application
     // -------------------------------------------------------------------------
 

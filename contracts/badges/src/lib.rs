@@ -71,6 +71,48 @@ impl BadgesContract {
     }
 
     // -------------------------------------------------------------------------
+    // TTL management (admin only)
+    // -------------------------------------------------------------------------
+
+    /// Extends the TTL of the instance storage and all critical persistent
+    /// entries so that badge data is never lost to TTL expiry.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend every badge record and owner badge list currently stored.
+        let next_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextId)
+            .unwrap_or(1);
+        let mut id: u64 = 1;
+        while id < next_id {
+            let badge_key = DataKey::Badge(id);
+            if env.storage().persistent().has(&badge_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&badge_key, threshold, extend_to);
+                if let Some(badge) = env
+                    .storage()
+                    .persistent()
+                    .get::<DataKey, BadgeRecord>(&badge_key)
+                {
+                    let owner_key = DataKey::OwnerBadges(badge.owner);
+                    if env.storage().persistent().has(&owner_key) {
+                        env.storage()
+                            .persistent()
+                            .extend_ttl(&owner_key, threshold, extend_to);
+                    }
+                }
+            }
+            id += 1;
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Badge Types (admin only)
     // -------------------------------------------------------------------------
 
@@ -376,5 +418,37 @@ mod tests {
         client.create_badge_type(&admin, &badge_type, &desc);
         let id = client.mint_badge(&admin, &owner, &badge_type);
         client.transfer(&owner, &other, &id);
+    }
+
+    #[test]
+    fn test_extend_ttl() {
+        let (env, client, admin) = setup();
+        let owner = Address::generate(&env);
+        let badge_type = symbol_short!("FIRST");
+        let desc = String::from_str(&env, "First course completion");
+
+        client.create_badge_type(&admin, &badge_type, &desc);
+        client.mint_badge(&admin, &owner, &badge_type);
+
+        client.extend_ttl(&100_000, &500_000);
+
+        // Data remains readable after TTL extension.
+        assert!(client.verify_badge(&owner, &badge_type));
+        assert_eq!(client.get_badge(&1).unwrap().owner, owner);
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_extend_ttl_requires_admin_auth() {
+        let env = Env::default();
+        let id = env.register_contract(None, BadgesContract);
+        let client = BadgesContractClient::new(&env, &id);
+        let admin = Address::generate(&env);
+        env.mock_all_auths();
+        client.initialize(&admin);
+
+        // No mocked auths: require_auth must fail.
+        env.set_auths(&[]);
+        client.extend_ttl(&100_000, &500_000);
     }
 }

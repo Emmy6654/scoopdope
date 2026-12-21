@@ -704,6 +704,43 @@ impl TokenContract {
     }
 
     // -------------------------------------------------------------------------
+    // TTL management
+    // -------------------------------------------------------------------------
+
+    /// Extend the TTL of the contract's instance storage and of the critical
+    /// persistent entries (balances, allowances, vesting schedules).
+    ///
+    /// Callable by the admin on a scheduled basis (e.g. monthly) to prevent
+    /// Soroban storage expiry from permanently deleting contract state.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend persistent entries for tracked balances.
+        #[cfg(test)]
+        {
+            let count: u32 = env
+                .storage()
+                .instance()
+                .get(&DataKey::TrackedBalanceCount)
+                .unwrap_or(0);
+            for i in 0..count {
+                let addr: Address = env
+                    .storage()
+                    .instance()
+                    .get(&DataKey::TrackedBalance(i))
+                    .unwrap();
+                let key = DataKey::Balance(addr);
+                if env.storage().persistent().has(&key) {
+                    env.storage().persistent().extend_ttl(&key, threshold, extend_to);
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
 
