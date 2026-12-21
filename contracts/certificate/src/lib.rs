@@ -62,6 +62,7 @@ pub struct RevocationRecord {
 
 const MINT: Symbol = symbol_short!("mint");
 const REVOKE: Symbol = symbol_short!("revoke");
+const TTL_EXT: Symbol = symbol_short!("ttl_ext");
 
 // =============================================================================
 // Contract
@@ -100,6 +101,70 @@ impl CertificateContract {
     /// The administrator address stored during initialization.
     pub fn get_admin(env: Env) -> Address {
         env.storage().instance().get(&DataKey::Admin).unwrap()
+    }
+
+    // -------------------------------------------------------------------------
+    // TTL maintenance (admin only)
+    // -------------------------------------------------------------------------
+
+    /// Extends the TTL of the instance storage and of all enumerable persistent
+    /// entries so that critical certificate data is never evicted.
+    ///
+    /// Callable by the stored admin (backend maintenance account) on a
+    /// scheduled basis.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend every certificate record and its owner index entry.
+        let next_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextId)
+            .unwrap_or(1);
+        for id in 1..next_id {
+            let cert_key = DataKey::Certificate(id);
+            if env.storage().persistent().has(&cert_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&cert_key, threshold, extend_to);
+            }
+
+            let rev_key = DataKey::Revocation(id);
+            if env.storage().persistent().has(&rev_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&rev_key, threshold, extend_to);
+            }
+
+            let revoked_key = DataKey::Revoked(id);
+            if env.storage().persistent().has(&revoked_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&revoked_key, threshold, extend_to);
+            }
+        }
+
+        // Extend the owner → certificates index for every known owner.
+        for id in 1..next_id {
+            if let Some(cert) = env
+                .storage()
+                .persistent()
+                .get::<DataKey, CertificateRecord>(&DataKey::Certificate(id))
+            {
+                let owner_key = DataKey::OwnerCertificates(cert.owner);
+                if env.storage().persistent().has(&owner_key) {
+                    env.storage()
+                        .persistent()
+                        .extend_ttl(&owner_key, threshold, extend_to);
+                }
+            }
+        }
+
+        env.events()
+            .publish((TTL_EXT, symbol_short!("admin")), (threshold, extend_to));
     }
 
     // -------------------------------------------------------------------------
@@ -538,6 +603,49 @@ mod tests {
         let id = client.mint_certificate(&admin, &owner, &course, &url);
         client.revoke_certificate(&admin, &id, &reason);
         client.revoke_certificate(&admin, &id, &reason);
+    }
+
+    #[test]
+    fn test_extend_ttl_extends_instance_and_persistent() {
+        let (env, client, admin) = setup();
+        let owner = Address::generate(&env);
+        let course = symbol_short!("RUST101");
+        let url = String::from_str(&env, "https://example.com/cert");
+
+        let id = client.mint_certificate(&admin, &owner, &course, &url);
+        client.extend_ttl(&100_000, &500_000);
+
+        env.as_contract(&client.address, || {
+            let instance_ttl = env.storage().instance().get_ttl();
+            assert!(instance_ttl >= 500_000, "instance TTL not extended");
+
+            let cert_ttl = env
+                .storage()
+                .persistent()
+                .get_ttl(&DataKey::Certificate(id));
+            assert!(cert_ttl >= 500_000, "certificate TTL not extended");
+
+            let owner_ttl = env
+                .storage()
+                .persistent()
+                .get_ttl(&DataKey::OwnerCertificates(owner.clone()));
+            assert!(owner_ttl >= 500_000, "owner index TTL not extended");
+        });
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_extend_ttl_requires_admin_auth() {
+        let env = Env::default();
+        let id = env.register_contract(None, CertificateContract);
+        let client = CertificateContractClient::new(&env, &id);
+        let admin = Address::generate(&env);
+        env.mock_all_auths();
+        client.initialize(&admin);
+
+        // No auth mocked: the admin's require_auth must fail.
+        env.set_auths(&[]);
+        client.extend_ttl(&100_000, &500_000);
     }
 
     #[test]

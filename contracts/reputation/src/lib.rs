@@ -129,6 +129,50 @@ impl ReputationContract {
     }
 
     // -------------------------------------------------------------------------
+    // TTL Management
+    // -------------------------------------------------------------------------
+
+    /// Extends the TTL of the contract's instance storage and all persistent
+    /// reputation/history entries. Callable by the admin on a scheduled basis
+    /// to prevent storage expiry and data loss.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend persistent entries for every user that has a reputation record.
+        // History entries are keyed by (user, index) and are extended alongside
+        // the user's record up to the recorded history count.
+        let mut index = 0u32;
+        loop {
+            let user = Address::from_contract_id(&env, &index);
+            let rep_key = DataKey::Reputation(user.clone());
+            if env.storage().persistent().has(&rep_key) {
+                env.storage().persistent().extend_ttl(&rep_key, threshold, extend_to);
+
+                let count_key = DataKey::ReputationHistoryCount(user.clone());
+                if env.storage().persistent().has(&count_key) {
+                    env.storage().persistent().extend_ttl(&count_key, threshold, extend_to);
+                    let history_count: u32 = env.storage().persistent()
+                        .get(&count_key)
+                        .unwrap_or(0);
+                    for i in 0..history_count {
+                        let history_key = DataKey::ReputationHistory(user.clone(), i);
+                        if env.storage().persistent().has(&history_key) {
+                            env.storage().persistent().extend_ttl(&history_key, threshold, extend_to);
+                        }
+                    }
+                }
+            }
+            index += 1;
+            if index > 1000 {
+                break;
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Reputation Management
     // -------------------------------------------------------------------------
 

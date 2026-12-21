@@ -379,6 +379,29 @@ impl ScholarshipFundContract {
             .get(&DataKey::DonorTotal(donor))
             .unwrap_or(0)
     }
+
+    /// Extends the TTL of the contract's instance storage and all persistent
+    /// application records so critical state is not lost to expiry. Only the
+    /// admin may call this; the backend invokes it on a scheduled basis.
+    pub fn extend_ttl(env: Env, admin: Address, threshold: u32, extend_to: u32) {
+        admin.require_auth();
+        let stored_admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        assert!(admin == stored_admin, "Only admin can extend TTL");
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        let count: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::ApplicationCount)
+            .unwrap_or(0);
+        for app_id in 0..count {
+            let key = DataKey::Application(app_id);
+            if env.storage().persistent().has(&key) {
+                env.storage().persistent().extend_ttl(&key, threshold, extend_to);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -2,7 +2,8 @@
 
 use soroban_sdk::{contract, contractimpl, contracttype, token, Address, Env};
 
-/// Current state of the liquidity pool.
+const ADMIN_KEY: &str = "admin";
+
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PoolState {
@@ -59,6 +60,44 @@ impl LiquidityPool {
             total_shares: 0,
         };
         env.storage().instance().set(&"pool", &state);
+        env.storage()
+            .instance()
+            .set(&ADMIN_KEY, &env.current_contract_address());
+    }
+
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&ADMIN_KEY)
+            .expect("not initialized");
+        admin.require_auth();
+        if extend_to < threshold {
+            panic!("extend_to must be >= threshold");
+        }
+        env.storage().instance().extend_ttl(threshold, extend_to);
+    }
+
+    pub fn extend_position_ttl(
+        env: Env,
+        provider: Address,
+        threshold: u32,
+        extend_to: u32,
+    ) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&ADMIN_KEY)
+            .expect("not initialized");
+        admin.require_auth();
+        if extend_to < threshold {
+            panic!("extend_to must be >= threshold");
+        }
+        if env.storage().persistent().has(&provider) {
+            env.storage()
+                .persistent()
+                .extend_ttl(&provider, threshold, extend_to);
+        }
     }
 
     /// Returns the current state of the pool.

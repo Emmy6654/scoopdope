@@ -172,11 +172,22 @@ export class CoursesService {
   }
 
   async findAll(query: CourseQueryDto = {}) {
-    const { search, level, category, language, page = 1, limit = 20 } = query;
+    const {
+      search,
+      level,
+      category,
+      language,
+      price,
+      difficulty,
+      rating_min,
+      duration_max,
+      page = 1,
+      limit = 20,
+    } = query;
 
     // Cache key encodes all filter params; skip cache for search queries
     const cacheKey = !search
-      ? `courses:catalog:${level ?? ''}:${category ?? ''}:${language ?? ''}:${page}:${limit}`
+      ? `courses:catalog:${level ?? ''}:${category ?? ''}:${language ?? ''}:${price ?? ''}:${difficulty ?? ''}:${rating_min ?? ''}:${duration_max ?? ''}:${page}:${limit}`
       : null;
 
     if (cacheKey) {
@@ -219,6 +230,24 @@ export class CoursesService {
 
     if (category) {
       qb.andWhere('course.category = :category', { category });
+    }
+
+    if (price === 'free') {
+      qb.andWhere('course.price_usd = 0');
+    } else if (price === 'paid') {
+      qb.andWhere('course.price_usd > 0');
+    }
+
+    if (difficulty) {
+      qb.andWhere('course.difficultyLevel = :difficulty', { difficulty });
+    }
+
+    if (rating_min !== undefined && rating_min !== null) {
+      qb.andWhere('course.averageRating >= :rating', { rating: rating_min });
+    }
+
+    if (duration_max !== undefined && duration_max !== null) {
+      qb.andWhere('course.durationHours <= :duration', { duration: duration_max });
     }
 
     qb.orderBy('course.createdAt', 'DESC')

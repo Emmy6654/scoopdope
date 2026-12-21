@@ -385,6 +385,29 @@ impl BuybackContract {
     }
 
     // -------------------------------------------------------------------------
+    // TTL management
+    // -------------------------------------------------------------------------
+
+    /// Extends the TTL of the instance storage and all persistent buyback
+    /// history entries so that critical state is never archived.
+    ///
+    /// Callable by the admin on a scheduled basis (e.g. monthly).
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        let history_count: u32 = env.storage().instance().get(&DataKey::BuybackHistoryCount).unwrap_or(0);
+        for i in 0..history_count {
+            let key = DataKey::BuybackHistory(i);
+            if env.storage().persistent().has(&key) {
+                env.storage().persistent().extend_ttl(&key, threshold, extend_to);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
 

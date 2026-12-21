@@ -466,6 +466,34 @@ impl TokenRestrictionsContract {
         };
         env.ledger().sequence() < lockup.unlock_ledger
     }
+
+    /// Extends the TTL of the contract's instance storage and its critical
+    /// persistent entries (transfer limits) so that state is not lost.
+    ///
+    /// Callable by the admin on a scheduled basis (e.g. monthly).
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        assert!(
+            extend_to > threshold,
+            "extend_to must be greater than threshold"
+        );
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        for limit_type in [
+            LimitType::Daily,
+            LimitType::Weekly,
+            LimitType::PerTransfer,
+        ] {
+            let key = DataKey::Limit(limit_type);
+            if env.storage().persistent().has(&key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, threshold, extend_to);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -529,5 +557,30 @@ mod test {
         client.initialize(&admin);
         let non_admin = Address::generate(&env);
         client.set_limit(&non_admin, &LimitType::Daily, &10);
+    }
+
+    #[test]
+    fn extend_ttl_extends_instance_and_persistent_entries() {
+        let (env, client, admin) = setup();
+        client.extend_ttl(&admin, &1_000, &200_000);
+        // Instance TTL was extended.
+        let instance_ttl = env.as_contract(&client.address, || {
+            env.storage().instance().get_ttl()
+        });
+        assert!(instance_ttl >= 200_000);
+        // Persistent limit entries were extended.
+        let limit_ttl = env.as_contract(&client.address, || {
+            env.storage()
+                .persistent()
+                .get_ttl(&DataKey::Limit(LimitType::Daily))
+        });
+        assert!(limit_ttl >= 200_000);
+    }
+
+    #[test]
+    #[should_panic(expected = "extend_to must be greater than threshold")]
+    fn extend_ttl_rejects_invalid_bounds() {
+        let (_env, client, admin) = setup();
+        client.extend_ttl(&admin, &200_000, &1_000);
     }
 }

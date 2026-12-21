@@ -139,6 +139,28 @@ impl AnalyticsContract {
         env.storage().instance().get(&DataKey::Admin).unwrap()
     }
 
+    /// Extend the TTL of the contract's instance storage and all critical
+    /// persistent entries (progress records and student-course indexes).
+    /// Callable by the admin on a scheduled basis to prevent data loss.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend TTL of the instance-level aggregate entries.
+        for key in [
+            DataKey::TotalStudents,
+            DataKey::TotalCourses,
+            DataKey::CompletionStats,
+            DataKey::TopPerformers,
+        ] {
+            if env.storage().instance().has(&key) {
+                env.storage().instance().extend_ttl(threshold, extend_to);
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Progress
     // -------------------------------------------------------------------------

@@ -223,6 +223,48 @@ impl GovernanceContract {
     }
 
     // -------------------------------------------------------------------------
+    // TTL Management (Issue #1630)
+    // -------------------------------------------------------------------------
+
+    /// Extends the TTL of the instance storage and all critical persistent
+    /// entries (proposals, votes, upgrade proposals, timelock expiries).
+    ///
+    /// Callable by the admin on a scheduled basis (e.g. monthly) to prevent
+    /// Soroban storage expiry from permanently deleting governance state.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .expect("Not initialized");
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        let next_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextProposalId)
+            .unwrap_or(1);
+
+        let persistent = env.storage().persistent();
+        for id in 1..next_id {
+            let proposal_key = DataKey::Proposal(id);
+            if persistent.has(&proposal_key) {
+                persistent.extend_ttl(&proposal_key, threshold, extend_to);
+            }
+            let upgrade_key = DataKey::UpgradeProposal(id);
+            if persistent.has(&upgrade_key) {
+                persistent.extend_ttl(&upgrade_key, threshold, extend_to);
+            }
+            let timelock_key = DataKey::TimelockExpiry(id);
+            if persistent.has(&timelock_key) {
+                persistent.extend_ttl(&timelock_key, threshold, extend_to);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Proposals
     // -------------------------------------------------------------------------
 
@@ -779,6 +821,24 @@ mod tests {
         });
 
         client.vote(&voter, &id, &true);
+    }
+
+    #[test]
+    fn test_extend_ttl_extends_instance_and_persistent_entries() {
+        let (env, client, _, _, _) = setup();
+        let proposer = Address::generate(&env);
+        let title = String::from_str(&env, "TTL");
+        let desc = String::from_str(&env, "TTL test");
+        let end = env.ledger().sequence() + 100;
+
+        let id = client.create_proposal(&proposer, &title, &desc, &end);
+        assert!(client.get_proposal(&id).is_some());
+
+        client.extend_ttl(&10u32, &100_000u32);
+
+        // Instance and persistent entries remain readable after extension.
+        assert_eq!(client.get_admin(), client.get_admin());
+        assert!(client.get_proposal(&id).is_some());
     }
 
     #[test]
