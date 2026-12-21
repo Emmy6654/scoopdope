@@ -22,6 +22,9 @@ jobs:
   contracts-test:
     name: Contracts - Test, Format, Lint, Audit, Deny
     runs-on: ubuntu-latest
+    # Required status check for branch protection: HIGH/CRITICAL findings
+    # from cargo audit / clippy -- -D warnings block PR merge.
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
 
     steps:
       - name: Checkout
@@ -54,6 +57,9 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --all-targets -- -D warnings
         working-directory: contracts
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
 
       - name: cargo audit
         run: cargo audit --deny warnings
