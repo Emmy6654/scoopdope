@@ -53,6 +53,7 @@ import { UserRateLimitGuard } from './rate-limit/user-rate-limit.guard';
 import { AccessControlModule } from './access-control/access-control.module';
 import { BatchModule } from './batch/batch.module';
 import { ImportExportModule } from './import-export/import-export.module';
+import { ScormModule } from './import-export/scorm/scorm.module';
 import { CollaborationModule } from './collaboration/collaboration.module';
 import { AuthLoggerMiddleware } from './auth/auth-logger.middleware';
 import { CsrfMiddleware } from './common/middleware/csrf.middleware';
@@ -147,6 +148,7 @@ export class GracefulShutdownService implements OnApplicationShutdown {
     WebhooksModule,
     ModerationModule,
     ImportExportModule,
+    ScormModule,
     SearchModule,
     BatchModule,
     ApiUsageModule,
@@ -154,8 +156,6 @@ export class GracefulShutdownService implements OnApplicationShutdown {
     CohortsModule,
     CdnModule,
     AccessControlModule,
-    BatchModule,
-    ImportExportModule,
     CollaborationModule,
     RateLimitModule,
     AuditModule,
@@ -173,7 +173,6 @@ export class GracefulShutdownService implements OnApplicationShutdown {
     BadgesModule,
     SupportTicketsModule,
     MessagesModule,
-    RateLimitModule,
     ApiVersionModule,
     MonitoringModule,
     ApiDocsModule,

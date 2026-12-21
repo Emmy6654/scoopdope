@@ -583,6 +583,92 @@ export class CoursesService {
     }
   }
 
+  /**
+   * Load a course together with its modules and lessons for SCORM export.
+   * Throws NotFoundException when the course does not exist or is deleted.
+   */
+  async findCourseForScormExport(id: string): Promise<Course> {
+    const course = await this.repo.findOne({
+      where: { id },
+      relations: ['modules', 'modules.lessons'],
+    });
+    if (!course || course.isDeleted) {
+      throw new NotFoundException(`Course with id ${id} not found`);
+    }
+    return course;
+  }
+
+  /**
+   * Verify that the given user owns the course. Admins are allowed to export
+   * any course. Throws NotFoundException when the course is missing and
+   * ForbiddenException when the user is not the owner.
+   */
+  async assertCourseOwnership(
+    courseId: string,
+    user: { id: string; role?: string } | null | undefined
+  ): Promise<Course> {
+    const course = await this.findCourseForScormExport(courseId);
+    const isAdmin = user?.role === 'admin';
+    if (!isAdmin && (!user?.id || course.instructorId !== user.id)) {
+      throw new ForbiddenException('You can only export courses you own');
+    }
+    return course;
+  }
+
+  /**
+   * Create a draft course from parsed SCORM data, preserving module and lesson
+   * ordering. The course is always created with CourseStatus.DRAFT.
+   */
+  async createFromScorm(data: {
+    title: string;
+    description?: string;
+    language?: string;
+    instructorId?: string;
+    modules: Array<{
+      title: string;
+      description?: string;
+      order?: number;
+      lessons: Array<{
+        title: string;
+        description?: string;
+        content?: string;
+        order?: number;
+      }>;
+    }>;
+  }): Promise<Course> {
+    const title = (data.title ?? '').trim();
+    if (!title) {
+      throw new BadRequestException('SCORM package is missing a course title');
+    }
+
+    const modules = (data.modules ?? [])
+      .map((mod, modIndex) => ({
+        ...mod,
+        order: mod.order ?? modIndex,
+        lessons: (mod.lessons ?? [])
+          .map((lesson, lessonIndex) => ({
+            ...lesson,
+            order: lesson.order ?? lessonIndex,
+          }))
+          .sort((a, b) => a.order - b.order),
+      }))
+      .sort((a, b) => a.order - b.order);
+
+    const course = this.repo.create({
+      title,
+      description: data.description,
+      language: data.language,
+      instructorId: data.instructorId,
+      status: CourseStatus.DRAFT,
+      isDeleted: false,
+      modules,
+    } as Partial<Course>);
+
+    const saved = await this.repo.save(course);
+    await this.invalidateCache();
+    return saved;
+  }
+
   private async invalidateCache() {
     await this.cacheManager.del(this.CACHE_KEY).catch(() => {});
   }

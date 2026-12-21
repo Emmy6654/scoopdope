@@ -11,9 +11,12 @@ import {
   UseGuards,
   Header,
   Request,
+  Res,
   UploadedFile,
   UseInterceptors,
   BadRequestException,
+  ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CoursesService } from './courses.service';
@@ -36,6 +39,7 @@ import { ScheduleCourseDto } from './dto/schedule-course.dto';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../audit/audit-log.entity';
 import { CourseStatus } from './course.entity';
+import { ScormService } from '../import-export/scorm.service';
 
 /** Allowed MIME types for course thumbnails */
 const THUMBNAIL_MIME_TYPES = new Set([
@@ -59,6 +63,7 @@ export class CoursesController {
   constructor(
     private coursesService: CoursesService,
     private auditService: AuditService,
+    private scormService: ScormService,
   ) {}
 
   @Get()
@@ -407,6 +412,42 @@ export class CoursesController {
       metadata: { title: course?.title, language, variantOfId: id },
     });
     return course;
+  }
+
+  @Get(':id/export/scorm')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Export a course as a SCORM 2004 package (.zip)' })
+  @ApiResponse({ status: 200, description: 'SCORM 2004 package (.zip)' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden - not the course owner' })
+  @ApiResponse({ status: 404, description: 'Course not found' })
+  async exportScorm(
+    @Param('id') id: string,
+    @Request() req: { user?: { id: string; role: string } },
+    @Res() res: any,
+  ) {
+    const course = await this.coursesService.findOne(id);
+    if (!course) {
+      throw new NotFoundException('Course not found');
+    }
+    const isAdmin = req.user?.role === 'admin';
+    const isOwner = !!req.user?.id && course.instructorId === req.user.id;
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenException('You do not own this course');
+    }
+
+    const zip = await this.scormService.exportCourse(course);
+    const safeName = String(course.title ?? 'course')
+      .replace(/[^a-zA-Z0-9-_]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'course';
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeName}-scorm2004.zip"`,
+    );
+    res.send(zip);
   }
 
   @Patch(':id/publish')
