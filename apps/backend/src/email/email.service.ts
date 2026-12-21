@@ -239,6 +239,29 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
   }
 
+  @OnEvent('account.locked')
+  async onAccountLocked(payload: {
+    userId: string;
+    userEmail: string;
+    userName: string;
+    unlockToken: string;
+    lockedUntil?: string;
+    locale?: string;
+  }) {
+    const unlockUrl = `${this.config.get('frontend.url')}/auth/unlock-account?token=${payload.unlockToken}`;
+    const logoUrl = this.config.get<string>('email.logoUrl');
+
+    const tpl = emailTemplates.accountLocked({
+      userName: payload.userName,
+      unlockUrl,
+      lockedUntil: payload.lockedUntil,
+      logo: logoUrl,
+      locale: payload.locale ?? 'en',
+    });
+
+    await this.enqueue(payload.userEmail, tpl.subject, tpl.html);
+  }
+
   @OnEvent('enrollment.created')
   async onEnrollment(payload: { userId: string; courseId: string; userEmail: string; userName: string; courseTitle: string; locale?: string }) {
     const prefs = await this.getOrCreatePrefs(payload.userId);

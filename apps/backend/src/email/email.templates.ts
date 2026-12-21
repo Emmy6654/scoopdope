@@ -572,6 +572,27 @@ export const emailTemplates = {
     };
   },
 
+  accountLocked: (data: { userName: string; unlockUrl: string; lockDurationMinutes?: number; locale?: string }): EmailTemplate => {
+    const duration = data.lockDurationMinutes ?? 15;
+    const html = wrapEmail(
+      data.locale,
+      `
+        <h2>🔒 Your account has been temporarily locked</h2>
+        <p>Hi ${escapeHtml(data.userName)},</p>
+        <p>We detected too many failed sign-in attempts on your account, so we locked it for your protection for ${duration} minutes.</p>
+        <p>If this was you, you can unlock your account immediately using the one-time link below. You will be asked to complete a CAPTCHA to confirm you are human.</p>
+        <a href="${escapeHtml(data.unlockUrl)}" style="background:#DC2626;color:#fff;padding:12px 24px;border-radius:6px;text-decoration:none;display:inline-block">Unlock My Account</a>
+        <p>This link can only be used once and expires in ${duration} minutes.</p>
+        <p>If you did not attempt to sign in, we recommend changing your password once your account is unlocked.</p>`
+    );
+
+    return {
+      subject: 'Your account has been temporarily locked',
+      html,
+      text: htmlToPlainText(html),
+    };
+  },
+
   calendarInvite: (data: { userName: string; sessionTitle: string; date: string; duration: number; joinUrl?: string; sessionUrl: string; locale?: string }): EmailTemplate => {
     const html = wrapEmail(
       data.locale,

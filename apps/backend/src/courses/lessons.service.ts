@@ -27,6 +27,28 @@ export class LessonsService {
     return this.repo.findOne({ where: { id } });
   }
 
+  /**
+   * Fetch a lesson for student consumption, enforcing module drip release dates.
+   * Throws ForbiddenException when the lesson's module has a future releaseDate.
+   */
+  async getLesson(id: string): Promise<Lesson> {
+    const lesson = await this.findOne(id);
+    if (!lesson) throw new NotFoundException('Lesson not found');
+
+    if (lesson.moduleId) {
+      const rows = await this.repo.manager.query(
+        `SELECT "releaseDate" FROM course_modules WHERE id = $1`,
+        [lesson.moduleId],
+      );
+      const releaseDate = rows[0]?.releaseDate;
+      if (releaseDate && new Date(releaseDate) > new Date()) {
+        throw new ForbiddenException('Module not yet released');
+      }
+    }
+
+    return lesson;
+  }
+
   async create(moduleId: string, data: Partial<Lesson>) {
     const lesson = await this.repo.save(this.repo.create({ ...data, moduleId }));
     await this.indexLesson(lesson);

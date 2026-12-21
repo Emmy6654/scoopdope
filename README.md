@@ -146,6 +146,11 @@ scoopdope/
 - Interactive Swagger docs at `/api/docs`
 - JWT-secured routes with role guards
 
+### Documentation
+- **API docs (Swagger/OpenAPI)** — published to GitHub Pages after every push to `main` (see `.github/workflows/deploy-api-docs.yml`)
+- **Contract docs (Rust `cargo doc`)** — auto-generated from the `///` doc comments on the Soroban contracts and published to GitHub Pages under [`/contracts/`](https://your-org.github.io/scoopdope/contracts/) after every push to `main`
+- **Local contract docs** — run `cargo doc --no-deps --workspace --open` to generate and browse the same docs locally
+
 ---
 
 ## Getting Started

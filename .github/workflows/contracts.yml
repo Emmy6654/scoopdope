@@ -55,6 +55,16 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
         working-directory: contracts
 
+      - name: cargo doc (fail on missing doc comments)
+        run: |
+          set -o pipefail
+          RUSTDOCFLAGS="-D missing_docs -D warnings" cargo doc --no-deps --workspace 2>&1 | tee /tmp/cargo-doc.log
+          if grep -E "warning|missing documentation" /tmp/cargo-doc.log; then
+            echo "::error::cargo doc emitted warnings; all public contract items must have doc comments."
+            exit 1
+          fi
+        working-directory: contracts
+
       - name: cargo audit
         run: cargo audit --deny warnings
         working-directory: contracts

@@ -7,13 +7,20 @@ use soroban_sdk::{
 // Storage keys
 // =============================================================================
 
+/// Storage keys used by the certificate contract.
 #[contracttype]
 pub enum DataKey {
+    /// Address of the contract administrator.
     Admin,
+    /// Certificate record keyed by certificate id.
     Certificate(u64),                    // id → CertificateRecord
+    /// List of certificate ids owned by an address.
     OwnerCertificates(Address),          // owner → Vec<u64>
+    /// Monotonically increasing counter for the next certificate id.
     NextId,                              // u64 counter
+    /// Revocation record keyed by certificate id.
     Revocation(u64),                     // id → RevocationRecord
+    /// Revocation flag keyed by certificate id.
     Revoked(u64),                        // id → bool revocation flag
 }
 
@@ -21,21 +28,31 @@ pub enum DataKey {
 // Types
 // =============================================================================
 
+/// A certificate issued to a recipient.
 #[contracttype]
 #[derive(Clone)]
 pub struct CertificateRecord {
+    /// Unique certificate id.
     pub id: u64,
+    /// Address of the certificate owner.
     pub owner: Address,
+    /// Identifier of the course the certificate was issued for.
     pub course_id: Symbol,
+    /// URL pointing to the certificate metadata.
     pub metadata_url: String,
+    /// Ledger timestamp at which the certificate was issued.
     pub issued_at: u64,
 }
 
+/// Record describing why and when a certificate was revoked.
 #[contracttype]
 #[derive(Clone)]
 pub struct RevocationRecord {
+    /// Id of the revoked certificate.
     pub certificate_id: u64,
+    /// Ledger timestamp at which the certificate was revoked.
     pub revoked_at: u64,
+    /// Human-readable reason for the revocation.
     pub reason: String,
 }
 
@@ -50,6 +67,7 @@ const REVOKE: Symbol = symbol_short!("revoke");
 // Contract
 // =============================================================================
 
+/// Soulbound certificate contract.
 #[contract]
 pub struct CertificateContract;
 
@@ -59,6 +77,13 @@ impl CertificateContract {
     // Admin
     // -------------------------------------------------------------------------
 
+    /// Initializes the contract with the given administrator.
+    ///
+    /// # Parameters
+    /// - `admin`: Address that will be allowed to mint and revoke certificates.
+    ///
+    /// # Panics
+    /// Panics if the contract has already been initialized.
     pub fn initialize(env: Env, admin: Address) {
         assert!(
             !env.storage().instance().has(&DataKey::Admin),
@@ -69,6 +94,10 @@ impl CertificateContract {
         env.storage().instance().set(&DataKey::NextId, &1_u64);
     }
 
+    /// Returns the address of the contract administrator.
+    ///
+    /// # Returns
+    /// The administrator address stored during initialization.
     pub fn get_admin(env: Env) -> Address {
         env.storage().instance().get(&DataKey::Admin).unwrap()
     }
@@ -77,6 +106,19 @@ impl CertificateContract {
     // Minting (admin only)
     // -------------------------------------------------------------------------
 
+    /// Mints a new certificate for a recipient.
+    ///
+    /// # Parameters
+    /// - `admin`: Administrator address authorizing the mint.
+    /// - `recipient`: Address that will own the certificate.
+    /// - `course_id`: Identifier of the course the certificate is issued for.
+    /// - `metadata_url`: URL pointing to the certificate metadata.
+    ///
+    /// # Returns
+    /// The id of the newly minted certificate.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored administrator.
     pub fn mint_certificate(
         env: Env,
         admin: Address,
@@ -129,12 +171,26 @@ impl CertificateContract {
     // Reading
     // -------------------------------------------------------------------------
 
+    /// Fetches a certificate by its id.
+    ///
+    /// # Parameters
+    /// - `id`: Id of the certificate to look up.
+    ///
+    /// # Returns
+    /// `Some(CertificateRecord)` if the certificate exists, otherwise `None`.
     pub fn get_certificate(env: Env, id: u64) -> Option<CertificateRecord> {
         env.storage()
             .persistent()
             .get(&DataKey::Certificate(id))
     }
 
+    /// Returns all certificates owned by an address.
+    ///
+    /// # Parameters
+    /// - `owner`: Address whose certificates should be returned.
+    ///
+    /// # Returns
+    /// A vector of `CertificateRecord` entries owned by `owner`; empty if none exist.
     pub fn get_certificates_by_owner(env: Env, owner: Address) -> soroban_sdk::Vec<CertificateRecord> {
         let owner_key = DataKey::OwnerCertificates(owner.clone());
         let ids: soroban_sdk::Vec<u64> = match env.storage().persistent().get(&owner_key) {
@@ -155,6 +211,16 @@ impl CertificateContract {
     // Revocation (admin only)
     // -------------------------------------------------------------------------
 
+    /// Revokes an existing certificate.
+    ///
+    /// # Parameters
+    /// - `admin`: Administrator address authorizing the revocation.
+    /// - `cert_id`: Id of the certificate to revoke.
+    /// - `reason`: Human-readable reason for the revocation.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored administrator, if the certificate does not
+    /// exist, or if it has already been revoked.
     pub fn revoke_certificate(env: Env, admin: Address, cert_id: u64, reason: String) {
         admin.require_auth();
         let stored_admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
@@ -192,6 +258,13 @@ impl CertificateContract {
         Self::assert_invariants(&env);
     }
 
+    /// Checks whether a certificate has been revoked.
+    ///
+    /// # Parameters
+    /// - `cert_id`: Id of the certificate to check.
+    ///
+    /// # Returns
+    /// `true` if the certificate is revoked, otherwise `false`.
     pub fn is_revoked(env: Env, cert_id: u64) -> bool {
         env.storage()
             .persistent()
@@ -199,6 +272,13 @@ impl CertificateContract {
             .unwrap_or(false)
     }
 
+    /// Checks whether a certificate exists and has not been revoked.
+    ///
+    /// # Parameters
+    /// - `cert_id`: Id of the certificate to check.
+    ///
+    /// # Returns
+    /// `true` if the certificate exists and is not revoked, otherwise `false`.
     pub fn is_valid(env: Env, cert_id: u64) -> bool {
         if !env
             .storage()
@@ -213,6 +293,13 @@ impl CertificateContract {
             .unwrap_or(false)
     }
 
+    /// Fetches the revocation record for a certificate.
+    ///
+    /// # Parameters
+    /// - `cert_id`: Id of the certificate to look up.
+    ///
+    /// # Returns
+    /// `Some(RevocationRecord)` if the certificate has been revoked, otherwise `None`.
     pub fn get_revocation(env: Env, cert_id: u64) -> Option<RevocationRecord> {
         env.storage()
             .persistent()
@@ -223,6 +310,17 @@ impl CertificateContract {
     // Transfer (soulbound — panics)
     // -------------------------------------------------------------------------
 
+    /// Transfers a certificate to another address.
+    ///
+    /// Certificates are soulbound and cannot be transferred.
+    ///
+    /// # Parameters
+    /// - `_from`: Current owner address.
+    /// - `_to`: Intended recipient address.
+    /// - `_id`: Id of the certificate to transfer.
+    ///
+    /// # Panics
+    /// Always panics with `"soulbound"`.
     pub fn transfer(_env: Env, _from: Address, _to: Address, _id: u64) {
         panic!("soulbound");
     }

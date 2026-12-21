@@ -7,33 +7,48 @@ use soroban_sdk::{
 // Storage keys
 // =============================================================================
 
+/// Storage keys used by the badges contract.
 #[contracttype]
 pub enum DataKey {
+    /// Address of the contract admin.
     Admin,
-    Badge(u64),                          // id → BadgeRecord
-    OwnerBadges(Address),                // owner → Vec<u64>
-    NextId,                              // u64 counter
-    BadgeType(Symbol),                   // type → BadgeTypeRecord
+    /// Badge record keyed by badge id.
+    Badge(u64),
+    /// List of badge ids owned by an address.
+    OwnerBadges(Address),
+    /// Counter holding the next badge id to be minted.
+    NextId,
+    /// Badge type record keyed by badge type symbol.
+    BadgeType(Symbol),
 }
 
 // =============================================================================
 // Types
 // =============================================================================
 
+/// A single minted badge.
 #[contracttype]
 #[derive(Clone)]
 pub struct BadgeRecord {
+    /// Unique badge id.
     pub id: u64,
+    /// Address that owns the badge.
     pub owner: Address,
+    /// Symbol identifying the badge type.
     pub badge_type: Symbol,
+    /// Ledger timestamp at which the badge was minted.
     pub minted_at: u64,
 }
 
+/// Metadata and statistics for a badge type.
 #[contracttype]
 #[derive(Clone)]
 pub struct BadgeTypeRecord {
+    /// Symbol identifying the badge type.
     pub name: Symbol,
+    /// Human-readable description of the badge type.
     pub description: String,
+    /// Number of badges minted for this type.
     pub total_minted: u32,
 }
 
@@ -47,6 +62,10 @@ const MINT: Symbol = symbol_short!("mint");
 // Contract
 // =============================================================================
 
+/// Soulbound badge contract.
+///
+/// Allows an admin to define badge types and mint non-transferable badges to
+/// recipients.
 #[contract]
 pub struct BadgesContract;
 
@@ -56,6 +75,14 @@ impl BadgesContract {
     // Admin
     // -------------------------------------------------------------------------
 
+    /// Initializes the contract with an admin address.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `admin` - Address that will be allowed to create badge types and mint badges.
+    ///
+    /// # Panics
+    /// Panics if the contract has already been initialized.
     pub fn initialize(env: Env, admin: Address) {
         assert!(
             !env.storage().instance().has(&DataKey::Admin),
@@ -66,6 +93,13 @@ impl BadgesContract {
         env.storage().instance().set(&DataKey::NextId, &1_u64);
     }
 
+    /// Returns the address of the contract admin.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    ///
+    /// # Returns
+    /// The admin `Address` stored during initialization.
     pub fn get_admin(env: Env) -> Address {
         env.storage().instance().get(&DataKey::Admin).unwrap()
     }
@@ -74,6 +108,16 @@ impl BadgesContract {
     // Badge Types (admin only)
     // -------------------------------------------------------------------------
 
+    /// Creates a new badge type. Admin only.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `admin` - The admin address authorizing the call.
+    /// * `badge_type` - Symbol identifying the new badge type.
+    /// * `description` - Human-readable description of the badge type.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored admin or if the badge type already exists.
     pub fn create_badge_type(
         env: Env,
         admin: Address,
@@ -101,6 +145,14 @@ impl BadgesContract {
             .set(&DataKey::BadgeType(badge_type), &badge_type_record);
     }
 
+    /// Returns the record for a badge type, if it exists.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `badge_type` - Symbol identifying the badge type.
+    ///
+    /// # Returns
+    /// `Some(BadgeTypeRecord)` if the badge type exists, otherwise `None`.
     pub fn get_badge_type(env: Env, badge_type: Symbol) -> Option<BadgeTypeRecord> {
         env.storage().instance().get(&DataKey::BadgeType(badge_type))
     }
@@ -109,6 +161,19 @@ impl BadgesContract {
     // Minting (admin only)
     // -------------------------------------------------------------------------
 
+    /// Mints a new badge of the given type to a recipient. Admin only.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `admin` - The admin address authorizing the call.
+    /// * `recipient` - Address that will own the minted badge.
+    /// * `badge_type` - Symbol identifying the badge type to mint.
+    ///
+    /// # Returns
+    /// The id of the newly minted badge.
+    ///
+    /// # Panics
+    /// Panics if `admin` is not the stored admin or if the badge type does not exist.
     pub fn mint_badge(env: Env, admin: Address, recipient: Address, badge_type: Symbol) -> u64 {
         admin.require_auth();
         let stored_admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
@@ -171,10 +236,26 @@ impl BadgesContract {
     // Reading
     // -------------------------------------------------------------------------
 
+    /// Returns the badge record for the given id, if it exists.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `id` - The badge id.
+    ///
+    /// # Returns
+    /// `Some(BadgeRecord)` if the badge exists, otherwise `None`.
     pub fn get_badge(env: Env, id: u64) -> Option<BadgeRecord> {
         env.storage().persistent().get(&DataKey::Badge(id))
     }
 
+    /// Returns all badges owned by an address.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `owner` - Address whose badges are queried.
+    ///
+    /// # Returns
+    /// A `Vec` of `BadgeRecord` owned by `owner` (empty if none).
     pub fn get_badges_by_owner(env: Env, owner: Address) -> Vec<BadgeRecord> {
         let owner_key = DataKey::OwnerBadges(owner.clone());
         let ids: Vec<u64> = match env.storage().persistent().get(&owner_key) {
@@ -191,6 +272,15 @@ impl BadgesContract {
         results
     }
 
+    /// Checks whether an address owns at least one badge of the given type.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `owner` - Address whose badges are checked.
+    /// * `badge_type` - Symbol identifying the badge type.
+    ///
+    /// # Returns
+    /// `true` if `owner` holds a badge of `badge_type`, otherwise `false`.
     pub fn verify_badge(env: Env, owner: Address, badge_type: Symbol) -> bool {
         let badges = Self::get_badges_by_owner(env, owner);
         for badge in badges.iter() {
@@ -205,6 +295,16 @@ impl BadgesContract {
     // Transfer (soulbound — panics)
     // -------------------------------------------------------------------------
 
+    /// Transfers a badge. Always panics because badges are soulbound.
+    ///
+    /// # Arguments
+    /// * `_env` - The Soroban environment.
+    /// * `_from` - Current owner of the badge.
+    /// * `_to` - Intended recipient of the badge.
+    /// * `_id` - The badge id.
+    ///
+    /// # Panics
+    /// Always panics with `"soulbound"`.
     pub fn transfer(_env: Env, _from: Address, _to: Address, _id: u64) {
         panic!("soulbound");
     }
