@@ -124,6 +124,36 @@ export class CoursesService {
   }
 
   /**
+   * Get the course structure (modules and their lessons), enforcing visibility
+   * rules for the viewer. Modules with a future `releaseDate` are marked as
+   * locked and expose their release date so clients can render a countdown
+   * instead of the module content.
+   */
+  async getCourseStructure(id: string, userId?: string | null): Promise<any> {
+    const course = await this.findAccessibleCourse(id, userId);
+    const now = new Date();
+    const modules = ((course as any).modules ?? []) as Array<{
+      releaseDate?: Date | string | null;
+      [key: string]: any;
+    }>;
+
+    const structure = modules.map((module) => {
+      const releaseDate = module.releaseDate ? new Date(module.releaseDate) : null;
+      const locked = !!releaseDate && releaseDate > now;
+      return {
+        ...module,
+        locked,
+        releaseDate: releaseDate ? releaseDate.toISOString() : null,
+      };
+    });
+
+    return {
+      ...course,
+      modules: structure,
+    };
+  }
+
+  /**
    * Get average rating for a course from reviews
    */
   async getAverageRating(courseId: string): Promise<number | null> {
