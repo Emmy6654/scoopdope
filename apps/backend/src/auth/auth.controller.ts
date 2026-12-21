@@ -273,11 +273,41 @@ export class AuthController {
       },
     },
   })
-  @ApiResponse({ status: 401, description: 'Invalid credentials' })
+  @ApiResponse({ status: 401, description: 'Invalid credentials or invalid/replayed MFA code' })
   @ApiResponse({ status: 429, description: 'Too many requests — rate limit exceeded' })
   @ApiResponse({ status: 500, description: 'Internal server error' })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto.email, dto.password, dto.mfa_token);
+  }
+
+  @Post('mfa/enroll')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Begin MFA enrollment — returns TOTP secret and QR code' })
+  @ApiResponse({ status: 201, description: 'MFA enrollment started' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  enrollMfa(@Req() req: { user: { id: string } }) {
+    return this.authService.enrollMfa(req.user.id);
+  }
+
+  @Post('mfa/verify')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Verify a TOTP code to activate MFA' })
+  @ApiResponse({ status: 200, description: 'MFA activated' })
+  @ApiResponse({ status: 401, description: 'Invalid or replayed TOTP code (mfa_invalid)' })
+  verifyMfa(@Req() req: { user: { id: string } }, @Body('code') code: string) {
+    return this.authService.verifyMfa(req.user.id, code);
+  }
+
+  @Post('mfa/disable')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Disable MFA — requires a valid current TOTP code' })
+  @ApiResponse({ status: 200, description: 'MFA disabled' })
+  @ApiResponse({ status: 401, description: 'Invalid or replayed TOTP code (mfa_invalid)' })
+  disableMfa(@Req() req: { user: { id: string } }, @Body('code') code: string) {
+    return this.authService.disableMfa(req.user.id, code);
   }
 
   @Post('refresh')
