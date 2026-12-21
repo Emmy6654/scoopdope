@@ -349,6 +349,43 @@ impl SharedContract {
     pub fn get_pause_state(env: Env) -> pausable::PauseState {
         pausable::get_pause_state(&env)
     }
+
+    // -------------------------------------------------------------------------
+    // Storage TTL Management
+    // -------------------------------------------------------------------------
+
+    /// Extend the TTL of the instance storage and all critical persistent entries.
+    /// Callable by the admin on a scheduled basis to prevent storage expiry.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend persistent entries that hold critical state.
+        let persistent = env.storage().persistent();
+        if persistent.has(&DataKey::WasmHistory) {
+            persistent.extend_ttl(&DataKey::WasmHistory, threshold, extend_to);
+        }
+        if persistent.has(&DataKey::Version) {
+            persistent.extend_ttl(&DataKey::Version, threshold, extend_to);
+        }
+
+        // Extend cross-contract call records currently tracked.
+        let next_id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextCallId)
+            .unwrap_or(1);
+        let mut id: u64 = 1;
+        while id < next_id {
+            let key = DataKey::CrossContractCall(id);
+            if persistent.has(&key) {
+                persistent.extend_ttl(&key, threshold, extend_to);
+            }
+            id += 1;
+        }
+    }
 }
 
 pub mod multisig;

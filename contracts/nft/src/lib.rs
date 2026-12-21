@@ -340,6 +340,52 @@ impl NFTContract {
             _ => None,
         }
     }
+
+    /// Extend the TTL of the contract's critical storage entries.
+    ///
+    /// `threshold` is the remaining TTL (in ledgers) below which an entry is
+    /// extended, and `extend_to` is the new TTL (in ledgers) applied to it.
+    /// Only the admin may call this; it is intended to be invoked on a
+    /// schedule (e.g. monthly) by the backend to prevent storage expiry.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        // Extend the instance storage TTL (admin, next id, and any other
+        // instance-level entries).
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        // Extend persistent entries for every minted NFT.
+        let next_id: u32 = env.storage().instance().get(&DataKey::NextNFTId).unwrap_or(0);
+        for nft_id in 0..next_id {
+            let owner_key = DataKey::NFTOwner(nft_id);
+            if env.storage().persistent().has(&owner_key) {
+                env.storage().persistent().extend_ttl(&owner_key, threshold, extend_to);
+            }
+
+            let metadata_key = DataKey::NFTMetadata(nft_id);
+            if env.storage().persistent().has(&metadata_key) {
+                env.storage().persistent().extend_ttl(&metadata_key, threshold, extend_to);
+            }
+
+            let royalty_basis_key = DataKey::RoyaltyBasis(nft_id);
+            if env.storage().persistent().has(&royalty_basis_key) {
+                env.storage().persistent().extend_ttl(&royalty_basis_key, threshold, extend_to);
+            }
+
+            let royalty_recipient_key = DataKey::RoyaltyRecipient(nft_id);
+            if env.storage().persistent().has(&royalty_recipient_key) {
+                env.storage().persistent().extend_ttl(&royalty_recipient_key, threshold, extend_to);
+            }
+
+            if let Some(owner) = env.storage().instance().get::<DataKey, Address>(&owner_key) {
+                let access_key = DataKey::AccessRights(nft_id, owner);
+                if env.storage().persistent().has(&access_key) {
+                    env.storage().persistent().extend_ttl(&access_key, threshold, extend_to);
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

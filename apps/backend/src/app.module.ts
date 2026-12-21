@@ -4,6 +4,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
 import { APP_FILTER, APP_INTERCEPTOR, APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
 import { json, urlencoded } from 'express';
 import { DataSource } from 'typeorm';
 
@@ -58,6 +59,7 @@ import { AuthLoggerMiddleware } from './auth/auth-logger.middleware';
 import { CsrfMiddleware } from './common/middleware/csrf.middleware';
 import { EtagMiddleware } from './common/middleware/etag.middleware';
 import { IpAllowlistGuard } from './common/guards/ip-allowlist.guard';
+import { ContractTtlService } from './common/services/contract-ttl.service';
 
 // Global request body size limit (1MB) applied to all routes.
 const BODY_SIZE_LIMIT = '1mb';
@@ -90,6 +92,7 @@ export class GracefulShutdownService implements OnApplicationShutdown {
 @Module({
   imports: [
     EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       load: [configuration],
@@ -185,6 +188,7 @@ export class GracefulShutdownService implements OnApplicationShutdown {
     },
     IpAllowlistGuard,
     GracefulShutdownService,
+    ContractTtlService,
   ],
 })
 export class AppModule implements NestModule {

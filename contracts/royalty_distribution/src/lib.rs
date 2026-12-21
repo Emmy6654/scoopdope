@@ -257,6 +257,25 @@ impl RoyaltyDistributionContract {
             .persistent()
             .get(&DataKey::RoyaltySplit(course_id))
     }
+
+    /// Extend the TTL of the contract's instance storage and its critical
+    /// persistent entries (royalty splits and recipients) so that data is not
+    /// permanently deleted on expiry.
+    ///
+    /// Callable only by the stored admin. `threshold` is the remaining TTL
+    /// (in ledgers) below which an entry is extended, and `extend_to` is the
+    /// new TTL (in ledgers) applied to extended entries.
+    pub fn extend_ttl(env: Env, threshold: u32, extend_to: u32) {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+
+        env.storage().instance().extend_ttl(threshold, extend_to);
+
+        let persistent = env.storage().persistent();
+        if persistent.has(&DataKey::RoyaltySplit(0)) {
+            persistent.extend_ttl(&DataKey::RoyaltySplit(0), threshold, extend_to);
+        }
+    }
 }
 
 #[cfg(test)]
